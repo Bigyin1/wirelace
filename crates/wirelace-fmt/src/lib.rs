@@ -118,30 +118,8 @@ use wirelace_syntax::{
 
 use crate::doc::{Layout, print};
 
-/// What a project may set about the layout [`format()`] writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Options {
-    /// The columns a line may take.
-    pub width: usize,
-    /// The spaces of one level of indentation.
-    pub indent: usize,
-    /// Base padding limit per column. Signal and ANSI port declarations
-    /// allow twice this much, except for a default's `=`. Inside comment
-    /// regions, packed ranges do not count towards name padding. Trailing comments
-    /// and named connections are exempt. Zero disables optional padding in
-    /// the columns subject to this limit.
-    pub max_pad: usize,
-}
-
-impl Default for Options {
-    fn default() -> Options {
-        Options {
-            width: 100,
-            indent: 2,
-            max_pad: 12,
-        }
-    }
-}
+mod options;
+pub use options::*;
 
 /// `options`, with the line ending of the first line break between tokens
 /// in `tree`.
@@ -160,6 +138,8 @@ fn layout(tree: &SyntaxTree, options: &Options) -> Layout {
         width: options.width,
         indent: options.indent,
         max_pad: options.max_pad,
+        expression_pad: options.expression_pad(),
+        region_alignment: options.region_alignment,
         newline: if crlf { "\r\n" } else { "\n" },
     }
 }
@@ -177,7 +157,12 @@ pub fn format(tree: &SyntaxTree, options: &Options) -> Result<String, Refusal> {
     if encrypted(tree.root()) {
         return Ok(tree.source().to_string());
     }
-    let (doc, _) = rules::write(tree.root(), tree.source(), tree.source().contains("//"));
+    let (doc, _) = rules::write(
+        tree.root(),
+        tree.source(),
+        tree.source().contains("//"),
+        options,
+    );
     let formatted = print(&doc, layout(tree, options));
     transparency::check(tree.source(), &formatted)?;
     Ok(formatted)
@@ -191,7 +176,7 @@ fn encrypted(root: &SyntaxNode) -> bool {
 /// The nodes [`format()`] writes as they were read, because no rule lays them
 /// out: the outermost of them, in order.
 pub fn unformatted(tree: &SyntaxTree) -> Vec<SyntaxNode> {
-    rules::write(tree.root(), tree.source(), false).1
+    rules::write(tree.root(), tree.source(), false, &Options::default()).1
 }
 
 /// The comment regions that formatting would

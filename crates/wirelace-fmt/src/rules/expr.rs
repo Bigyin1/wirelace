@@ -32,15 +32,7 @@ impl Writer<'_> {
         if !plain {
             return self.verbatim(expr);
         }
-        let open = self.element(&children[0]);
-        let close = self.element(&children[children.len() - 1]);
-        self.bracketed(
-            Doc::nil(),
-            open,
-            &children[1..children.len() - 1],
-            close,
-            true,
-        )
+        self.braced(Doc::nil(), &children)
     }
 
     /// `{`, a count and the concatenation it repeats, then `}`, all against
@@ -99,31 +91,23 @@ impl Writer<'_> {
             1 => self.element(&children[0]),
             _ => Doc::nil(),
         };
-        let brace = self.element(&children[open]);
-        let close = self.element(&children[children.len() - 1]);
-        Doc::table(self.bracketed(
-            before,
-            brace,
-            &children[open + 1..children.len() - 1],
-            close,
-            false,
-        ))
+        Doc::expression_table(self.braced(before, &children[open..]))
     }
 
-    /// A value, or a key, `:` and a value, with no space before the `:` and
-    /// the value lined up with the others of its pattern.
+    /// A positional value, or a key and value with an optional column mark.
     pub(super) fn pattern_item(&mut self, item: &SyntaxNode) -> Doc {
         let children = significant_children(item);
         match &children[..] {
             [NodeOrToken::Node(value)] => self.node(value),
             [NodeOrToken::Node(key), colon, NodeOrToken::Node(value)] if colon.kind() == COLON => {
-                Doc::concat([
-                    self.node(key),
-                    self.element(colon),
-                    Doc::Cell(0),
-                    Doc::Space,
-                    self.node(value),
-                ])
+                let key = self.node(key);
+                let colon = self.element(colon);
+                let prefix = match self.options.pattern_alignment {
+                    crate::PatternAlignment::Value => Doc::concat([key, colon, Doc::Cell(0)]),
+                    crate::PatternAlignment::Colon => Doc::concat([key, Doc::Cell(0), colon]),
+                    crate::PatternAlignment::None => Doc::concat([key, colon]),
+                };
+                Doc::concat([prefix, Doc::Space, self.node(value)])
             }
             _ => self.verbatim(item),
         }
@@ -248,6 +232,14 @@ impl Writer<'_> {
         if arms.is_empty() {
             return self.verbatim(expr);
         }
+        let style = self.options.ternary_alignment;
+        let align = !self.tight
+            && arms.len() > 1
+            && style != crate::TernaryAlignment::None
+            && self.options.expression_pad() != 0
+            && !arms
+                .iter()
+                .any(|(_, _, value, _)| starts_on_new_line(value));
         let broken = arms.iter().any(|(_, _, _, colon)| {
             colon
                 .next_token()
@@ -267,18 +259,20 @@ impl Writer<'_> {
                 docs.push(self.comments.leading(&arm));
             }
             let split = !self.tight && starts_on_new_line(value);
+            docs.push(self.node(condition));
+            if align {
+                docs.push(Doc::Mark(crate::align::Column::Question));
+            }
             docs.extend([
-                self.node(condition),
                 Doc::Space,
                 self.token(question),
                 if split { Doc::ExprLine } else { Doc::Space },
             ]);
-            let arm = Doc::concat([
-                self.node(value),
-                Doc::Space,
-                self.token(colon),
-                separator.clone(),
-            ]);
+            let mut value = self.node(value);
+            if align && style == crate::TernaryAlignment::Both {
+                value = Doc::concat([value, Doc::Cell(0)]);
+            }
+            let arm = Doc::concat([value, Doc::Space, self.token(colon), separator.clone()]);
             // A break after '?' alone need not force a second one after ':'.
             docs.push(if split && arms.len() == 1 {
                 Doc::group(arm)
@@ -286,12 +280,21 @@ impl Writer<'_> {
                 arm
             });
         }
+        if align && style == crate::TernaryAlignment::Both {
+            docs.push(Doc::Mark(crate::align::Column::Question));
+        }
         docs.push(self.node(&last));
         for (condition, ..) in arms.iter().skip(1).rev() {
             let arm = condition.parent().expect("a ternary");
             docs.push(self.comments.trailing(&arm));
         }
-        Doc::group(Doc::align(Doc::concat(docs)))
+        let doc = Doc::concat(docs);
+        let doc = if align {
+            Doc::expression_table(doc)
+        } else {
+            doc
+        };
+        Doc::group(Doc::align(doc))
     }
 
     /// A type or a size, `'`, and the expression in parentheses it casts, all
@@ -423,7 +426,10 @@ impl Writer<'_> {
                 }
                 if !self.tight && !inner.is_empty() && close.as_token().is_some_and(break_before) {
                     docs.push(Doc::ExprLine);
-                } else if connection {
+                } else if connection
+                    && self.options.instance_alignment == crate::InstanceAlignment::Both
+                    && (self.options.pad_empty_connections || !inner.is_empty())
+                {
                     docs.push(Doc::Mark(crate::align::Column::ClosingParen));
                 }
                 docs.push(self.element(close));
@@ -440,7 +446,7 @@ impl Writer<'_> {
             {
                 let open = self.element(open);
                 let close = self.element(close);
-                self.bracketed(Doc::nil(), open, inner, close, true)
+                self.bracketed(Doc::nil(), open, inner, close)
             }
             _ => self.verbatim(expr),
         }
@@ -502,7 +508,11 @@ impl Chain {
             self.rows.push(last);
             Doc::Concat(self.rows)
         };
-        Doc::align(if self.align { Doc::table(doc) } else { doc })
+        Doc::align(if self.align {
+            Doc::expression_table(doc)
+        } else {
+            doc
+        })
     }
 }
 

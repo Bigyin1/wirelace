@@ -8,7 +8,7 @@ use wirelace_syntax::{
 };
 
 use super::list::{is_arg_list, is_header_port};
-use super::stmt::{is_empty_stmt, starts_on_new_line};
+use super::stmt::is_empty_stmt;
 use super::{Writer, separation, significant_children};
 use crate::align::Column;
 use crate::doc::Doc;
@@ -191,7 +191,12 @@ impl Writer<'_> {
             && super::is_connection(arg)
             && let Some(scope) = arg.parent()
         {
-            return self.connection_rows(elements, super::comma_first(&scope));
+            let leading = match self.options.instance_commas {
+                crate::InstanceCommas::Auto => super::comma_first(&scope),
+                crate::InstanceCommas::Leading => true,
+                crate::InstanceCommas::Trailing => false,
+            };
+            return self.connection_rows(elements, leading);
         }
         // A single item without a table can go straight to its layout rule.
         // In particular, nested scopes need no frame for building runs.
@@ -230,6 +235,8 @@ impl Writer<'_> {
             let doc = Doc::concat(rows);
             if run == Run::Of(VAR_DECL) || (ansi && run == Run::Of(PORT)) {
                 Doc::declaration_table(doc)
+            } else if run == Run::Of(CASE_ITEM) {
+                Doc::expression_table(doc)
             } else {
                 Doc::table(doc)
             }
@@ -275,10 +282,16 @@ impl Writer<'_> {
                 // A list that stays on one line has a space after each comma.
                 NodeOrToken::Token(comma) if comma.kind() == COMMA => {
                     if ansi
+                        && self.options.align_port_commas
                         && prev.is_some_and(|it| it.kind() == PORT)
                         && let Some((Run::Of(PORT), rows)) = &mut run
                     {
                         rows.push(Doc::Mark(Column::PortComma));
+                    } else if self.options.align_parameter_commas
+                        && prev.is_some_and(|it| it.kind() == PARAM_DECL)
+                        && let Some((Run::Of(PARAM_DECL), rows)) = &mut run
+                    {
+                        rows.push(Doc::Mark(Column::ValueComma));
                     }
                     Doc::concat([self.token(comma), Doc::Space])
                 }
@@ -291,6 +304,16 @@ impl Writer<'_> {
             // An item written as it was read has no cells to line up.
             let of = match element {
                 NodeOrToken::Node(item) if skipped(item) => None,
+                NodeOrToken::Node(item)
+                    if item.kind() == CASE_ITEM
+                        && self.options.case_alignment != crate::CaseAlignment::None
+                        && item.children_with_tokens().any(|it| it.kind() == COLON)
+                        && item.last_child().is_some_and(|body| {
+                            !matches!(body.kind(), BLOCK | IF_STMT) && !skipped(&body)
+                        }) =>
+                {
+                    Some(Run::Of(CASE_ITEM))
+                }
                 _ => run_of(element),
             };
             let joins = run.as_ref().is_some_and(|(run, _)| {
@@ -367,7 +390,7 @@ impl Writer<'_> {
     }
 
     fn adjacent_ifs(&mut self, elements: &[SyntaxElement], line: &Doc) -> Doc {
-        let mut groups = IfTables::default();
+        let mut groups = IfTables::new(self.options.single_statement);
         let rows = elements
             .iter()
             .filter_map(SyntaxElement::as_node)
@@ -462,13 +485,21 @@ pub(super) enum IfArm {
 }
 
 /// Assignment tables shared by compatible arms of neighboring ifs.
-#[derive(Default)]
 pub(super) struct IfTables {
+    style: crate::SingleStatement,
     pub(super) count: usize,
     arms: [Option<(AssignmentRows, usize)>; 2],
 }
 
 impl IfTables {
+    pub(super) fn new(style: crate::SingleStatement) -> Self {
+        Self {
+            style,
+            count: 0,
+            arms: [None; 2],
+        }
+    }
+
     pub(super) fn new_group(&mut self) -> usize {
         let group = self.count;
         self.count += 1;
@@ -478,7 +509,7 @@ impl IfTables {
     /// Each `else if` continues the previous indented arm. An inline arm
     /// uses the chain's header column and interrupts the indented run.
     pub(super) fn chain_arm(&mut self, body: &SyntaxNode, inline: usize) -> IfArm {
-        let rows = assignment_rows(body);
+        let rows = assignment_rows(body, self.style);
         let group = rows
             .filter(|&rows| rows == AssignmentRows::Indented)
             .map(|rows| self.group(rows, self.arms[0]));
@@ -494,7 +525,10 @@ impl IfTables {
         then: &SyntaxNode,
         otherwise: Option<&SyntaxNode>,
     ) -> [IfArm; 2] {
-        let rows = [assignment_rows(then), otherwise.and_then(assignment_rows)];
+        let rows = [
+            assignment_rows(then, self.style),
+            otherwise.and_then(|body| assignment_rows(body, self.style)),
+        ];
         if let [Some(then), Some(otherwise)] = rows
             && then == otherwise
         {
@@ -534,12 +568,12 @@ enum AssignmentRows {
     Indented,
 }
 
-fn assignment_rows(body: &SyntaxNode) -> Option<AssignmentRows> {
+fn assignment_rows(body: &SyntaxNode, style: crate::SingleStatement) -> Option<AssignmentRows> {
     if skipped(body) {
         return None;
     }
     match body.kind() {
-        EXPR_STMT if is_assignment(body) => Some(if starts_on_new_line(body) {
+        EXPR_STMT if is_assignment(body) => Some(if super::stmt::expanded(body, style) {
             AssignmentRows::Indented
         } else {
             AssignmentRows::Inline

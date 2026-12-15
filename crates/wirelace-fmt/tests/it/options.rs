@@ -1,0 +1,401 @@
+use wirelace_fmt::*;
+use wirelace_parse::SyntaxTree;
+
+fn formatted(source: &str, options: Options) -> String {
+    let run = |text| {
+        let tree = SyntaxTree::parse("options.sv", text);
+        assert!(tree.diagnostics().is_empty(), "{:?}", tree.diagnostics());
+        format(&tree, &options).unwrap()
+    };
+    let once = run(source.to_owned());
+    assert_eq!(run(once.clone()), once, "changed on the second pass");
+    once
+}
+
+#[test]
+fn parameter_and_pattern_commas_are_independent() {
+    let source = "module d #(parameter int W=1,parameter int SIZE=123,parameter int DEPTH=3)();
+localparam t S='{
+a:1,
+longer:555,
+default:0
+};
+endmodule";
+    let options = Options {
+        align_parameter_commas: true,
+        pattern_layout: ListLayout::Vertical,
+        pattern_alignment: PatternAlignment::Colon,
+        ..Options::default()
+    };
+    let text = formatted(source, options);
+    assert!(text.contains("parameter int W     = 1   ,\n  parameter int SIZE  = 123 ,"));
+    assert!(text.contains("a      : 1,\n      longer : 555,\n      default: 0\n"));
+    let text = formatted(
+        source,
+        Options {
+            align_parameter_commas: false,
+            align_pattern_commas: true,
+            ..options
+        },
+    );
+    assert!(text.contains("parameter int W     = 1,"));
+    assert!(text.contains("a      : 1   ,\n      longer : 555 ,\n      default: 0\n"));
+}
+
+#[test]
+fn expression_limit_does_not_change_parameter_names_or_equals() {
+    let source = "module d #(parameter int W=1,parameter int SIZE=123,parameter int DEPTH=3)();
+assign z = a |
+long_condition_value |
+z;
+endmodule";
+    let options = Options {
+        align_parameter_commas: true,
+        expression_max_pad: Some(0),
+        ..Options::default()
+    };
+    let off = formatted(source, options);
+    let on = formatted(
+        source,
+        Options {
+            expression_max_pad: Some(32),
+            ..options
+        },
+    );
+    assert!(off.contains("W     = 1,"));
+    assert!(on.contains("W     = 1   ,"));
+    assert!(off.contains("a |\n"));
+    assert!(on.contains("a                    |\n"));
+    assert_eq!(
+        off,
+        formatted(
+            source,
+            Options {
+                expression_max_pad: None,
+                max_pad: 12,
+                align_parameter_commas: false,
+                ..options
+            }
+        )
+    );
+}
+
+#[test]
+fn pattern_layout_can_keep_packed_rows_without_padding_internal_commas() {
+    let options = Options {
+        pattern_layout: ListLayout::Preserve,
+        pattern_alignment: PatternAlignment::None,
+        align_pattern_commas: true,
+        ..Options::default()
+    };
+    let text = formatted(
+        "module m; localparam t S = '{\na:1,b:2,\nlonger:555,\ndefault:0\n}; endmodule",
+        options,
+    );
+    assert!(
+        text.contains("a: 1, b: 2  ,\n      longer: 555 ,"),
+        "{text}"
+    );
+    assert!(
+        formatted("module m; localparam t S = '{a:1,b:2}; endmodule", options)
+            .contains("'{a: 1, b: 2}")
+    );
+}
+
+#[test]
+fn concat_groups_keep_breaks_and_crlf_inside_replication() {
+    let options = Options {
+        concat_layout: ListLayout::Preserve,
+        ..Options::default()
+    };
+    let text = formatted(
+        "module m;\r\nassign y={2{a,b,\r\nc,d}};\r\nendmodule",
+        options,
+    );
+    assert!(text.contains("{2{a, b,\r\n"), "{text}");
+    assert!(text.contains("c, d}};"));
+    assert!(!text.replace("\r\n", "").contains('\n'));
+}
+
+#[test]
+fn nested_vertical_list_cannot_be_flattened_by_a_call() {
+    let options = Options {
+        concat_layout: ListLayout::Vertical,
+        ..Options::default()
+    };
+    let text = formatted(
+        "module m; assign y=f({a,b,\nc},1); assign x={p,q}; endmodule",
+        options,
+    );
+    assert!(text.contains("{\n"), "{text}");
+    assert!(text.contains("a,\n") && text.contains("b,\n") && text.contains("c\n"));
+    assert!(text.contains("{p, q}"));
+}
+
+#[test]
+fn both_ternary_columns_and_the_final_alternative() {
+    let source = "module m; assign out= a ? 1 :\nenable ? value :\n0; endmodule";
+    let options = Options {
+        ternary_alignment: TernaryAlignment::Both,
+        ..Options::default()
+    };
+    let text = formatted(source, options);
+    assert!(
+        text.contains(
+            "a      ? 1     :\n               enable ? value :\n                        0;"
+        ),
+        "{text}"
+    );
+    let question = formatted(
+        source,
+        Options {
+            ternary_alignment: TernaryAlignment::Question,
+            ..options
+        },
+    );
+    assert!(question.contains("a      ? 1 :\n"));
+    let off = formatted(
+        source,
+        Options {
+            max_pad: 0,
+            ..options
+        },
+    );
+    assert!(off.contains("a ? 1 :\n"));
+    let flat = formatted("module m; assign x=a?b:enable?d:e; endmodule", options);
+    assert!(flat.contains("a ? b : enable ? d : e"));
+}
+
+#[test]
+fn case_columns_stop_at_comments_and_blocks() {
+    let source = "module d; always_comb begin
+priority casex (sel)
+0: a = 1;
+2'b1?: value = 2;
+// another
+default: x = 33;
+endcase
+end endmodule";
+    let text = formatted(
+        source,
+        Options {
+            case_alignment: CaseAlignment::Body,
+            ..Options::default()
+        },
+    );
+    assert!(text.contains("0:     a     = 1;\n      2'b1?: value = 2;"));
+    assert!(text.contains("default: x = 33;"));
+    let text = formatted(
+        "module m; always_comb unique casez (s) 1: a=0; 10,20: long_name = 6; default: begin a=1; end endcase endmodule",
+        Options {
+            case_alignment: CaseAlignment::Colon,
+            ..Options::default()
+        },
+    );
+    assert!(
+        text.contains("1     : a         = 0;\n    10, 20: long_name = 6;"),
+        "{text}"
+    );
+    assert!(text.contains("default: begin"));
+}
+
+#[test]
+fn single_statement_layout_keeps_blocks_and_line_comments() {
+    let source = "module m; always_comb begin
+if (x) a += 1; else if (load) abc = 2; else z <= 0;
+for(int i=0;i<4;i++) q[i]=i;
+if (cond) begin y=42; end
+end endmodule";
+    let text = formatted(
+        source,
+        Options {
+            single_statement: SingleStatement::Expand,
+            ..Options::default()
+        },
+    );
+    assert!(text.contains("if (x)\n      a   += 1;"));
+    assert!(text.contains("else\n      z   <= 0;"));
+    assert!(text.contains("i++)\n      q[i] = i;"));
+    assert!(text.contains("if (cond) begin"));
+    let options = Options {
+        single_statement: SingleStatement::Compact,
+        ..Options::default()
+    };
+    assert!(formatted(&text, options).contains("i++) q[i] = i;"));
+    let text = formatted(
+        "module m; always_comb begin if (a) // keep\nx=1; else\nx=0; end endmodule",
+        options,
+    );
+    assert!(text.contains("// keep\n      x = 1;"), "{text}");
+    assert!(text.contains("else x = 0;"));
+}
+
+#[test]
+fn ordinary_comments_are_optional_and_explicit_headings_always_work() {
+    let source = "module m;\n// Storage\n  logic q;\n// > A\nlogic x;\nendmodule";
+    let text = formatted(
+        source,
+        Options {
+            infer_regions: InferRegions::Always,
+            ..Options::default()
+        },
+    );
+    assert!(text.contains("// Storage\n    logic q"));
+    let text = formatted(
+        &format!("(* wirelace_regions *) {source}"),
+        Options {
+            infer_regions: InferRegions::Never,
+            ..Options::default()
+        },
+    );
+    assert!(text.contains("// Storage\n  logic q;"));
+    assert!(text.contains("// > A\n    logic x;"));
+}
+
+#[test]
+fn forced_leading_reserves_a_space_even_after_a_pinned_separator() {
+    let source = "module m; child u(.clk(clk), // clock
+// signals
+.d(data),.q(outp)); endmodule";
+    let text = formatted(
+        source,
+        Options {
+            instance_commas: InstanceCommas::Leading,
+            infer_regions: InferRegions::Always,
+            ..Options::default()
+        },
+    );
+    assert!(text.contains("// signals\n     .d"), "{text}");
+    assert!(text.contains("\n    ,.q"));
+}
+
+#[test]
+fn sibling_connection_groups_can_have_local_columns() {
+    let source = "module m; child u(
+ // > Clock
+ .clk(clk),
+ .rst_n(rst_n),
+ // > AXI
+   // > AW
+   .aw_id_o(aw_id),
+   // > W
+   .w(w)
+); endmodule";
+    let text = formatted(
+        source,
+        Options {
+            region_alignment: RegionAlignment::Local,
+            ..Options::default()
+        },
+    );
+    assert!(text.contains("// > W\n        .w (w)"));
+    assert!(text.contains(".clk   (clk  )"));
+    assert!(formatted(source, Options::default()).contains(".w       (w    )"));
+}
+
+#[test]
+fn trailing_instance_commas_and_parenthesis_policies() {
+    let source = "module m; child #(.X(1)\n,.LONG(12)) u(.a(data)\n,.empty()\n,.b(x)); endmodule";
+    let options = Options {
+        instance_commas: InstanceCommas::Trailing,
+        pad_empty_connections: false,
+        ..Options::default()
+    };
+    let text = formatted(source, options);
+    assert!(text.contains(".X    (1 ),"));
+    assert!(text.contains(".empty (),"));
+    assert!(text.contains(".b     (x   )"));
+    let text = formatted(
+        source,
+        Options {
+            instance_alignment: InstanceAlignment::Open,
+            ..options
+        },
+    );
+    assert!(text.contains(".b     (x)"));
+    let text = formatted(
+        source,
+        Options {
+            instance_alignment: InstanceAlignment::None,
+            ..options
+        },
+    );
+    assert!(text.contains(".b (x)"));
+}
+
+#[test]
+fn turning_off_terminator_padding_keeps_name_alignment() {
+    let options = Options {
+        align_port_commas: false,
+        align_semicolons: false,
+        ..Options::default()
+    };
+    let text = formatted(
+        "module m(input logic clk,output logic [3:0] data); logic q; logic longer; endmodule",
+        options,
+    );
+    assert!(text.contains("logic       clk,"));
+    assert!(text.contains("logic q;\n  logic longer;"));
+}
+
+#[test]
+fn nested_syntax_accepts_non_default_layouts() {
+    let options = Options {
+        single_statement: SingleStatement::Compact,
+        case_alignment: CaseAlignment::Body,
+        pattern_layout: ListLayout::Vertical,
+        concat_layout: ListLayout::Preserve,
+        ternary_alignment: TernaryAlignment::Both,
+        ..Options::default()
+    };
+    for (name, source) in crate::generate::deep_nestings(300) {
+        let tree = SyntaxTree::parse("deep.sv", source);
+        let once = format(&tree, &options).unwrap();
+        let twice = format(&SyntaxTree::parse("deep.sv", once.clone()), &options).unwrap();
+        assert_eq!(twice, once, "{name}");
+    }
+}
+
+#[test]
+fn directives_macros_and_skipped_tables_retain_their_tokens() {
+    let source = "module m;
+(* wirelace_skip *)
+assign x = {  a,    b };
+child u(
+  .a(a)
+`ifdef EXTRA
+  ,.foo(`VALUE(2))
+`endif
+  ,.clk(clk)
+);
+endmodule";
+    for instance_commas in [InstanceCommas::Leading, InstanceCommas::Trailing] {
+        let text = formatted(
+            source,
+            Options {
+                instance_commas,
+                concat_layout: ListLayout::Vertical,
+                ..Options::default()
+            },
+        );
+        assert!(text.contains("assign x = {  a,    b };"));
+        assert!(text.contains("`ifdef EXTRA\n    ,.foo"));
+        assert!(text.contains("`VALUE(2)"));
+        assert!(text.contains("`endif\n    ,.clk"));
+    }
+}
+
+#[test]
+fn narrow_ternary_drops_padding_before_it_exceeds_the_margin() {
+    let text = formatted(
+        "module m; assign o= x ? a_long_value :\nlong_signal ? b :\n0; endmodule",
+        Options {
+            width: 32,
+            expression_max_pad: Some(64),
+            ternary_alignment: TernaryAlignment::Both,
+            ..Options::default()
+        },
+    );
+    assert!(text.lines().all(|line| line.len() <= 32), "{text}");
+    assert!(text.contains("x ? a_long_value :\n"));
+}

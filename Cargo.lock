@@ -558,6 +558,7 @@ version = "0.1.0"
 dependencies = [
  "rowan",
  "rustc-hash 2.1.4",
+ "serde",
  "wirelace-parse",
  "wirelace-preproc",
  "wirelace-syntax",

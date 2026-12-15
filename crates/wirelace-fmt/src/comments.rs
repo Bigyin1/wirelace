@@ -485,6 +485,8 @@ mod tests {
                 width: 100,
                 indent: 2,
                 max_pad: 12,
+                expression_pad: 12,
+                region_alignment: crate::RegionAlignment::Siblings,
                 newline: "\n",
             },
         )
