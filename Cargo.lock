@@ -554,7 +554,7 @@ dependencies = [
 
 [[package]]
 name = "wirelace-fmt"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rowan",
  "rustc-hash 2.1.4",
@@ -567,7 +567,7 @@ dependencies = [
 
 [[package]]
 name = "wirelace-parse"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rowan",
  "rustc-hash 2.1.4",
@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "wirelace-preproc"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "expect-test",
  "rustc-hash 2.1.4",
@@ -591,7 +591,7 @@ dependencies = [
 
 [[package]]
 name = "wirelace-syntax"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "expect-test",
  "logos",
@@ -607,14 +607,14 @@ dependencies = [
 
 [[package]]
 name = "wirelace-testing"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "expect-test",
 ]
 
 [[package]]
 name = "wirelace-text"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "wirelace-testing",
 ]

@@ -1,6 +1,7 @@
 [workspace]
 git_only = true
-release = false
+git_tag_name = "v{{ version }}"
+changelog_update = false
 git_release_enable = false
 git_tag_enable = false
 semver_check = false
@@ -19,6 +20,7 @@ This PR was generated with [release-plz](https://github.com/release-plz/release-
 # CI change nothing a user sees. `group_by` sorts groups by name, so each
 # starts with a comment that orders it and the body strips.
 [changelog]
+header = "# Changelog\n\n## [Unreleased]\n"
 commit_parsers = [
     { message = "^feat", group = "<!-- 0 -->✨ Added" },
     { message = "^fix", group = "<!-- 1 -->🐛 Fixed" },
@@ -57,7 +59,6 @@ postprocessors = [{ pattern = "\n{3,}", replace = "\n\n" }]
 
 [[package]]
 name = "wirelace"
-release = true
-git_tag_name = "v{{ version }}"
+changelog_update = true
 changelog_path = "./CHANGELOG.md"
 changelog_include = ["wirelace-text", "wirelace-syntax", "wirelace-preproc", "wirelace-parse", "wirelace-fmt"]

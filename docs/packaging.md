@@ -1,6 +1,6 @@
 # Packaging WireLace
 
-The CLI version in `crates/cli/Cargo.toml` is shared by the binary and
+The workspace version in `Cargo.toml` is shared by all crates and
 maturin. Internal crates are private. On a clean release preparation branch,
 `release-plz update` uses Git history and the settings in `release-plz.toml`
 to prepare version and changelog edits for review. Review the Cargo lockfile
@@ -24,6 +24,12 @@ For a native-only build with cargo-dist 0.34.0 use `dist plan` and
 See `dist-workspace.toml` for other native Rust targets.
 
 ## Automation
+
+Run **Prepare release PR** in GitHub Actions on `main` to open or update
+a release PR. The `release-plz` configuration reads Git tags and commits,
+updates the shared version and changelog, and skips crates.io. The workflow
+leaves approval, merging and tagging to the maintainer. If the bot PR has
+no CI run, dispatch **CI** on the PR branch before review.
 
 Run **Build and release WireLace** manually to test a branch without publishing.
 The workflow builds seven wheels and native tarballs, plus the Python source

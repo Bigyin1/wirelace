@@ -1,0 +1,31 @@
+name: Prepare release PR
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-plz-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-pr:
+    if: github.repository == 'Bigyin1/wirelace' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - uses: release-plz/action@v0.5.149
+        with:
+          command: release-pr
+          version: '0.5.0'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

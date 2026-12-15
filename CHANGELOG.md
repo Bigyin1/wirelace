@@ -1,4 +1,6 @@
-# WireLace changelog
+# Changelog
+
+## [Unreleased]
 
 ## [0.1.0](https://github.com/Bigyin1/wirelace/releases/tag/v0.1.0) - 2026-12-15
 
