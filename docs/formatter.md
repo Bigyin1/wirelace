@@ -4,7 +4,7 @@ WireLace formats SystemVerilog directly from the source text. Unsupported syntax
 
 ## Style
 
-The target is
+The defaults below take inspiration from
 [lowRISC's style guide](https://github.com/lowRISC/style-guides/blob/master/VerilogCodingStyle.md),
 which PULP follows too.
 
@@ -22,7 +22,7 @@ which PULP follows too.
 - **To infer regions from indentation**, put `(* wirelace_regions *)`
   on the first module or on a package or interface that opens the file.
   The attribute applies to the whole file, including later modules.
-  The formatter never inserts it. Without it, only `// >` starts a region.
+  The formatter never inserts it. By default, without it only `// >` starts a region.
   With it, a standalone `//` preserves an existing fold when the next nonblank
   sibling is already deeper. A body fold can contain declarations,
   standalone macro calls with or without a trailing `;`, continuous
@@ -299,6 +299,83 @@ We take the second, and the first only where the second cannot fit.
   except inside `[…]`, where it breaks only the line it ends: what follows
   starts under the first entry of the select, call, ternary or
   concatenation it is in, as it would in that layout broken.
+
+## Project options
+
+All settings below belong in `[fmt]` in `wirelace.toml`. Omit a key to use
+the defaults described above. `wirelace --init` writes the short template.
+`wirelace --init --full` includes the options and their accepted values.
+Both commands leave an existing file untouched.
+
+### Declarations, connections and regions
+
+- `instance-commas = "auto"` follows the first significant separator.
+  Set `"leading"` for `,.port` or `"trailing"` for `.port (value),`.
+  These settings apply to named parameter and port connections. A comment,
+  standalone separator or conditional directive can pin a comma in place.
+- `instance-alignment = "both"` lines up both parentheses. `"open"` aligns
+  just the opening parentheses and `"none"` keeps a single space before them.
+  `pad-empty-connections = false` keeps `()` together in `"both"` mode.
+- `align-semicolons` and `align-port-commas` default to `true`.
+  `align-parameter-commas` and `align-pattern-commas` default to `false`.
+  Each controls its own punctuation column. The last entry never gains
+  a comma. Only commas at the ends of rows are padded, with at least one
+  space when the limits permit. A struct type's members end in semicolons.
+  Use the pattern settings for struct **values** written as `'{…}`.
+- `infer-regions = "attribute"` follows `(* wirelace_regions *)`. Use
+  `"always"` to recognize existing indentation under ordinary comments
+  in every file or `"never"` to ignore it even with the attribute.
+  Explicit `// >` headings work in all three modes.
+- `region-alignment = "siblings"` shares columns across headings at the
+  same level under the same parent. `"local"` measures each group separately.
+
+### Expressions and control flow
+
+- `expression-max-pad` inherits `max-pad` when omitted. Set it to a larger
+  value, such as `32`, to allow more space for trailing binary operators,
+  ternary chains, case rows, pattern fields and trailing parameter or
+  pattern commas. Set it to `0` to suppress this padding. The ordinary
+  declaration columns, including a parameter's `=`, still use `max-pad`.
+  The line width takes precedence over alignment.
+- `single-statement = "preserve"` keeps a break before an unbraced
+  branch or loop body. `"expand"` puts the statement on the next line.
+  `"compact"` puts it beside its header when it fits and comments allow it.
+  The formatter never adds or removes `begin` and `end`.
+- `case-alignment = "none"` keeps the colon against its label.
+  `"body"` aligns statement starts, while `"colon"` aligns colons as well.
+  Adjacent one-line arms can share assignment columns. Blocks, wrapped
+  rows, standalone comments and blank lines interrupt an alignment run.
+- `ternary-alignment = "none"` preserves ordinary spacing.
+  In multiline chains `"question"` aligns the `?` operators.
+  `"both"` also aligns the `:` operators and places the last alternative
+  under the values when the padding fits. An explicit break just after
+  a question mark keeps its own layout.
+- `concat-layout` and `pattern-layout` default to `"compact"`.
+  `"preserve"` keeps breaks at braces and between entries, including
+  rows with several entries. A long row can still wrap further.
+  `"vertical"` gives each entry its own line in multiline lists.
+  Short single-line lists can stay on one line. Nested lists follow
+  the policy for their own kind. Selects inside `[]` stay tight.
+- `pattern-alignment = "value"` lines up values after keyed fields.
+  `"colon"` aligns the colons, and `"none"` leaves a single space
+  after each colon.
+
+For example, enable both trailing comma columns and set `pattern-layout`
+to `"vertical"` and `pattern-alignment` to `"colon"` to get this layout.
+
+```systemverilog
+module d #(
+  parameter int W     = 1   ,
+  parameter int SIZE  = 123 ,
+  parameter int DEPTH = 3
+) ();
+  localparam t S = '{
+      a      : 1   ,
+      longer : 555 ,
+      default: 0
+  };
+endmodule
+```
 
 ## Design
 

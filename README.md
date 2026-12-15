@@ -73,8 +73,20 @@ Use `// > Heading` to group related declarations. To recognize groups under
 ordinary comments by indentation, place `(* wirelace_regions *)` before the
 first module. Use `(* wirelace_skip *)` to preserve hand-formatted items.
 
-See the [formatting guide](docs/formatter.md) for comment regions, alignment
-and layout rules. The same rules ship inside the binary.
+Run `wirelace --init --full` for a commented configuration with all options.
+The short `wirelace --init` template keeps the same defaults. Both commands
+protect an existing file. Run `wirelace --style` for the bundled
+[formatting guide](docs/formatter.md#project-options).
+
+Try an example with `wirelace --config examples/wirelace.toml --diff top.sv`.
+These are ordinary TOML files you can copy and edit.
+
+- [WireLace with extra column alignment](examples/wirelace.toml) aligns case
+  bodies, ternary operators and trailing commas in parameters and struct values.
+- [lowRISC-oriented](examples/lowrisc.toml) uses trailing instance commas and
+  compact single statements.
+- [Preserve](examples/preserve.toml) keeps manual list breaks and infers
+  existing comment regions from indentation.
 
 ## Development
 
