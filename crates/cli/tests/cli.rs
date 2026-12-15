@@ -1,0 +1,159 @@
+use std::fs;
+use std::process::Command;
+
+const MANIFEST: &str = "wirelace.toml";
+use wirelace_testing::Fixture;
+
+fn driver(fixture: &Fixture) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_wirelace"));
+    command.current_dir(fixture.path());
+    command
+}
+
+#[test]
+fn style_prints_rules_and_a_config_without_reading_the_manifest() {
+    let fixture = Fixture::new("standalone-fmt-style");
+    fixture.file(MANIFEST, "invalid TOML");
+    let output = driver(&fixture).arg("--style").output().unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    for rule in [
+        "lowRISC",
+        "Named connections align",
+        "Leading commas",
+        "Trailing port commas",
+        "2 × max-pad",
+        ",.awvalid_i",
+        "Each packed dimension",
+        "Inline assignments in an `if` / `else if` chain",
+        "(* wirelace_skip *)",
+        "## Expressions",
+        "// > Heading",
+        "(* wirelace_regions *)",
+    ] {
+        assert!(text.contains(rule), "style omits {rule:?}");
+    }
+    assert!(!text.contains("## Design"));
+    assert!(!text.contains("comment-regions"));
+}
+
+#[test]
+fn init_creates_a_config_that_formats_comment_regions() {
+    let fixture = Fixture::new("standalone-fmt-init");
+    let output = driver(&fixture).arg("--init").output().unwrap();
+    assert!(output.status.success());
+    let config = fs::read_to_string(fixture.path().join(MANIFEST)).unwrap();
+    assert!(config.starts_with("[fmt]\n"));
+    assert!(!config.contains("comment-regions"));
+
+    let file = fixture.file(
+        "top.sv",
+        "module top;\n// > Signals\nlogic ready;\nendmodule\n",
+    );
+    let output = driver(&fixture).arg("top.sv").output().unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    assert_eq!(
+        fs::read_to_string(file).unwrap(),
+        "module top;\n  // > Signals\n    logic ready;\nendmodule\n"
+    );
+}
+
+#[test]
+fn init_preserves_an_existing_manifest() {
+    let fixture = Fixture::new("standalone-fmt-preserve-manifest");
+    let existing = "[package]\nname = \"example\"\n";
+    let path = fixture.file(MANIFEST, existing);
+    let output = driver(&fixture).arg("--init").output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8(output.stderr).unwrap().contains(MANIFEST));
+    assert_eq!(fs::read_to_string(path).unwrap(), existing);
+}
+
+#[test]
+fn style_and_init_are_exclusive() {
+    let fixture = Fixture::new("standalone-fmt-exclusive-options");
+    for args in [
+        ["--init", "--style"],
+        ["--init", "top.sv"],
+        ["--style", "--check"],
+    ] {
+        let output = driver(&fixture).args(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "arguments {args:?}");
+    }
+    assert!(!fixture.path().join(MANIFEST).exists());
+}
+
+#[test]
+fn discovery_honors_ignores_exclusions_and_parent_config() {
+    let dir = Fixture::new("discovery");
+    dir.file(
+        MANIFEST,
+        "[fmt]\nindent=4\nexclude=['rtl/vendor', 'rtl/raw.sv']",
+    );
+    dir.file(".gitignore", "rtl/ignored.sv\n");
+    let source = "module m;logic x;endmodule\n";
+    let paths = ["vendor/x.sv", "raw.sv", "ignored.sv", "keep.txt"]
+        .map(|name| dir.file(&format!("rtl/{name}"), source));
+    let rtl = dir.file("rtl/top.sv", source);
+    let header = dir.file("defs.svh", "  // header\n");
+    let output = driver(&dir)
+        .current_dir(dir.path().join("rtl"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        fs::read_to_string(rtl).unwrap(),
+        "module m;\n    logic x;\nendmodule\n"
+    );
+    assert_eq!(fs::read_to_string(header).unwrap(), "// header\n");
+    for path in paths {
+        assert_eq!(fs::read_to_string(path).unwrap(), source);
+    }
+}
+
+#[test]
+fn lists_and_directories_share_a_deterministic_queue() {
+    let dir = Fixture::new("lists");
+    dir.file("lists/main.f", "-F lists/nested.f\nrtl/a.sv\n");
+    dir.file(
+        "lists/nested.f",
+        "+define+TEST +incdir+../rtl\n../rtl/b.v\n",
+    );
+    let source = "module m; endmodule";
+    let file = dir.file("rtl/a.sv", source);
+    dir.file("rtl/b.v", source);
+    let args = ["--check", "-f", "lists/main.f", "rtl", "-j"];
+    let check = driver(&dir).args(args).arg("2").output().unwrap();
+    assert_eq!(check.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&check.stdout).lines().count(), 2);
+    assert_eq!(
+        check.stdout,
+        driver(&dir).args(args).arg("1").output().unwrap().stdout
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), source);
+    assert!(
+        driver(&dir)
+            .args(["-F", "lists/nested.f"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(fs::read_to_string(file).unwrap(), source);
+}
+
+#[test]
+fn invalid_inputs_never_modify_the_named_file() {
+    let dir = Fixture::new("invalid");
+    let file = dir.file("top.sv", "module m; endmodule");
+    dir.file("bad.toml", "[fmt]\ncomment-regions=true\n");
+    dir.file("cycle.f", "-F cycle.f\n");
+    for args in [
+        vec!["top.sv", "-"],
+        vec!["top.sv", "-F", "cycle.f"],
+        vec!["top.sv", "--config", "bad.toml"],
+        vec!["top.sv", "--diff", "--check"],
+    ] {
+        assert!(!driver(&dir).args(args).output().unwrap().status.success());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "module m; endmodule");
+    }
+}

@@ -1,0 +1,818 @@
+// The shape of the tree `wirelace-parse` builds: one rule per node kind, naming
+// its children in order.
+//
+// This describes the tree, not the language. Most of Annex A's productions
+// never become a node, and some of these nodes hold
+// shapes the standard would split, because the parser gives them one.
+//
+// A quoted token is spelled as written ('module', ';'), or as the SyntaxKind
+// of a class of tokens ('IDENT'). '...' stands for tokens this file does not
+// describe: text that is never parsed, or tokens a rule takes loosely. A rule
+// whose name is not a node kind is a union, and becomes an enum.
+//
+// Two things read this file. `wirelace-syntax/tests/it/codegen.rs` generates the
+// typed accessors in `src/ast/generated.rs` from it, and `wirelace-parse`'s
+// tests hold every tree they build to the nodes it names -- which children,
+// in what order. Tokens are not checked.
+
+SourceFile =
+  Item*
+
+// ------------------------------------------------------------------ unions
+
+// Anything that stands on its own in a body. Declarations and statements are
+// one union because the tree gives them one shape: a generate `if` is an
+// IfStmt over items, and a procedural `if` an IfStmt over statements.
+Item =
+  ModuleDecl | InterfaceDecl | ProgramDecl | PackageDecl | ClassDecl
+| FunctionDecl | TaskDecl | ConstraintDecl
+| VarDecl | ParamDecl | Typedef | NettypeDecl | LetDecl | ImportDecl | TimeunitDecl | PortDecl | ModportDecl
+| ContinuousAssign | Instantiation | GateInstantiation | Defparam | NetAlias | BindDirective
+| ExternDecl | CheckerDecl | ConfigDecl | ConfigRule | UdpDecl | UdpTable | ProceduralBlock
+| GenerateRegion
+| Block | ExprStmt | LabeledStmt | IfStmt | CaseStmt | RandsequenceStmt
+| ForStmt | ForeachStmt | WhileStmt | DoWhileStmt | RepeatStmt | ForeverStmt
+| ReturnStmt | BreakStmt | ContinueStmt | DisableStmt | WaitStmt | WaitOrderStmt
+| EventTrigger | TimingStmt | ImmediateAssertion | ProceduralAssign
+| ConstraintBlock | ConstraintExpr | Implication | SolveBefore
+| CovergroupDecl | Coverpoint | Cross | Bins
+| PropertyDecl | SequenceDecl | ConcurrentAssertion | DefaultDisable
+| ClockingDecl | ClockingItem
+| SpecifyBlock | SpecifyPath | TimingCheck | PulseDecl
+| Preproc | Verbatim
+
+// A preprocessor construct. Raw mode cannot know what one stands for, so it
+// stands in three places only: as an item; as an entry of a list (a port, an
+// argument, a member, a case arm, an enum variant, a declarator); and as a
+// leaf a macro writes (a name, a type's name, a literal's digits, a member
+// after `.`, the list after `inside`). Anywhere else the rule declines, and
+// the fallback takes it.
+Preproc =
+  MacroCall | Directive | ConditionalRegion
+
+Expr =
+  LiteralExpr | NameRef | ParenExpr | UnaryExpr | PostfixExpr | BinExpr
+| TernaryExpr | FieldExpr | ScopeExpr | IndexExpr | CallExpr | CastExpr
+| ConcatExpr | ReplicationExpr | StreamExpr | AssignmentPattern
+| InsideExpr | DistExpr | BinsofExpr | TaggedExpr | BindPattern | TypeReference | CopyExpr
+| MinTypMaxExpr
+
+DataType =
+  TypeRef | EnumType | StructType | UnionType | TypeReference
+
+// Where a type and an expression are both admitted: an argument, a
+// dimension, a parameter's value.
+TypeOrExpr =
+  Expr | DataType
+
+// ------------------------------------------------------------ preprocessor
+
+// A run no rule claims. Its tokens are not described; the preprocessor's
+// constructs inside it are still nodes.
+Verbatim =
+  Preproc*
+
+Directive =
+  directive:'TICK_IDENT' '...' MacroBody?
+
+// The text of a `define. It is substitution text, and never parsed.
+MacroBody =
+  '...'
+
+MacroCall =
+  name:'TICK_IDENT' MacroArgList?
+
+MacroArgList =
+  '(' MacroArg (',' MacroArg)* ')'
+
+// Balanced tokens split at commas, never parsed: an argument is text.
+MacroArg =
+  '...'
+
+// Every branch is present, because raw mode cannot evaluate the condition.
+ConditionalRegion =
+  ConditionalBranch* endif:'TICK_IDENT'?
+
+// Among the entries of a list, a branch holds entries and their commas; among
+// the arms of a `case`, arms; in a table, rows; among the productions of a
+// `randsequence`, productions.
+ConditionalBranch =
+  directive:'TICK_IDENT' condition:'IDENT'? (Item | Arg | Port | CaseItem | UdpEntry | Production | ',')*
+
+// ------------------------------------------------------------- expressions
+
+// A number may be written in pieces (`8 'h FF`), and a macro may supply its
+// digits.
+LiteralExpr =
+  '...' MacroCall?
+
+NameRef =
+  name:(
+    'IDENT' | 'ESCAPED_IDENT' | 'SYSTEM_IDENT' | 'this' | 'super' | 'new'
+  | 'null' | '$' | 'default' | 'void' | 'bit' | 'logic' | 'reg' | 'byte'
+  | 'shortint' | 'int' | 'longint' | 'integer' | 'time' | 'real'
+  | 'shortreal' | 'realtime' | 'string' | 'signed' | 'unsigned'
+  )
+| Preproc
+
+// Also the header of three statements: an event list (`posedge a or b`), and
+// the three clauses of a `for` -- the first declarations, each with its own
+// type, or assignments, the last a list of steps. A named argument's value is
+// one, and is a type when it overrides a type parameter. An assignment used as a value, as in
+// `b = (a -= 1)`, is written in one. What a header's rule leaves before the
+// `)` is a Verbatim.
+// The value of a named argument may be a sequence or a property.
+ParenExpr =
+  '(' (
+    ('posedge' | 'negedge' | 'edge' | 'or' | ',' | ':' | TypeOrExpr)*
+  | PropExpr
+  | (VarDecl | Assignment) (',' (VarDecl | Assignment))* ';' Expr? ';'
+    (Expr | Assignment | ',')*
+  | Assignment
+  ) Verbatim? ')'
+
+UnaryExpr =
+  op:(
+    '+' | '-' | '!' | '~' | '&' | '~&' | '|' | '~|' | '^' | '~^' | '^~'
+  | '++' | '--'
+  )
+  Expr
+
+PostfixExpr =
+  Expr op:('++' | '--')
+
+BinExpr =
+  lhs:Expr
+  op:(
+    '+' | '-' | '*' | '/' | '%' | '**' | '==' | '!=' | '===' | '!=='
+  | '==?' | '!=?' | '&&' | '||' | '->' | '<->' | '<' | '<=' | '>' | '>='
+  | '&' | '|' | '^' | '^~' | '~^' | '>>' | '<<' | '>>>' | '<<<'
+  | 'matches' | '&&&'
+  )
+  Attributes*
+  rhs:Expr
+
+TernaryExpr =
+  condition:Expr '?' then_value:Expr ':' else_value:Expr
+
+FieldExpr =
+  Expr '.' (field:('IDENT' | 'ESCAPED_IDENT' | 'new') | MacroCall)
+
+ScopeExpr =
+  Expr '::' member:('IDENT' | 'ESCAPED_IDENT' | 'new')
+
+IndexExpr =
+  base:Expr '[' index:Expr (op:(':' | '+:' | '-:') end:Expr)? ']'
+
+CallExpr =
+  Expr '#'? Attributes* ArgList? WithClause?
+
+ArgList =
+  '(' (Arg | Preproc | Verbatim | ',')* ')'
+
+// Positional, or named with `.name(value)`, or `.*`. One passed to a
+// sequence, a property or a checker may be a sequence or a property, or an
+// event, which stands flat as an event control's does. A timing check's may
+// be an event, with its edge or the transitions it names, and a sampled
+// value function's a clocking event.
+Arg =
+  Attributes* ('.' name:('IDENT' | 'ESCAPED_IDENT' | '*'))?
+  (
+    ('posedge' | 'negedge' | 'edge' ('[' '...' ']')?)? (EventControl | TypeOrExpr)
+    ('iff' Expr | 'or' ('posedge' | 'negedge' | 'edge')? Expr)*
+  | PropExpr
+  )?
+
+CastExpr =
+  ty:Expr '\'' operand:ParenExpr
+
+// The member is a bare name, so `tagged Valid(42)` is not a call. The value
+// is left out for a `void` member.
+TaggedExpr =
+  'tagged' member:('IDENT' | 'ESCAPED_IDENT') value:Expr?
+
+// A pattern is an expression but for these: after `matches` or in the arm
+// of a `case … matches`, `.v` binds `v` and `.*` matches anything.
+BindPattern =
+  '.' ('IDENT' | 'ESCAPED_IDENT' | '*')
+
+// A shallow copy of the object an expression holds.
+CopyExpr =
+  'new' Expr
+
+// A parameter's value, or one a `#(...)` overrides it with.
+MinTypMaxExpr =
+  min:Expr ':' typ:Expr ':' max:Expr
+
+ConcatExpr =
+  '{' (Expr (',' Expr)*)? '}'
+
+ReplicationExpr =
+  '{'? count:Expr concat:ConcatExpr '}'?
+
+StreamExpr =
+  '{' op:('<<' | '>>') TypeOrExpr? ConcatExpr '}'
+
+AssignmentPattern =
+  Expr? '\'{' (PatternItem (',' PatternItem)*)? '}'
+
+PatternItem =
+  (Expr ':')? Expr
+
+InsideExpr =
+  Expr 'inside' RangeList
+
+DistExpr =
+  Expr 'dist' RangeList
+
+// A range is `[lo:hi]`, or a value and its tolerance, `[v +/- d]`. A macro
+// may write the whole list.
+RangeList =
+  '{' ('[' | ']' | ':' | ',' | Expr | DistItem)* '}'
+| Preproc
+
+DistItem =
+  '...' Expr Expr? op:(':=' | ':') '/'? Expr
+
+// An array method's `with (…)`, or the constraints of `randomize() with`,
+// after the names it may restrict them to, `with (x, y) {…}`.
+// In a stream, `with` takes the part of an array to stream, in brackets.
+WithClause =
+  'with' (ParenExpr | '(' (NameRef (',' NameRef)*)? ')')? ConstraintBlock?
+  ('[' Expr (op:(':' | '+:' | '-:') end:Expr)? ']')?
+
+Attributes =
+  '(' '*' AttributeSpec (',' AttributeSpec)* '*' ')'
+
+AttributeSpec =
+  name:('IDENT' | 'ESCAPED_IDENT') ('=' Expr)?
+
+// ------------------------------------------------------------------- types
+
+// A built-in type, a named one, or one a macro writes, with its parameters
+// and packed dimensions. Each class a scoped name passes through may take
+// parameters too, as in `types #(W)::word_t`. In a typedef, a dimension
+// before a `.` selects an element of an interface port array,
+// `bus[0].id_t`.
+TypeRef =
+  '...' Preproc? ('#' ArgList '...')* Dimension*
+
+EnumType =
+  'enum' TypeRef? '{' (EnumVariant (',' EnumVariant)*)? '}'
+
+EnumVariant =
+  name:('IDENT' | 'ESCAPED_IDENT') Dimension? ('=' Expr)?
+| Preproc
+
+StructType =
+  'struct' '...' '{' (StructMember | Preproc)* '}' Dimension*
+
+UnionType =
+  'union' '...' '{' (StructMember | Preproc)* '}' Dimension*
+
+StructMember =
+  Attributes* '...' DataType Declarator (',' Declarator)* ';'
+
+TypeReference =
+  'type' '(' TypeOrExpr ')'
+
+Dimension =
+  '[' '...' TypeOrExpr? '...' TypeOrExpr? ']'
+
+// ------------------------------------------------------------ declarations
+
+// Qualifiers or a net kind may come before the type, and a net's delay
+// after it.
+VarDecl =
+  Attributes* '...' Strength? '...' DataType? DelayControl? Declarator (',' Declarator)* ';'?
+
+// A formal of a property, a sequence or a checker may default to a sequence
+// or a property. A sequence may be an expression, so the value's accessors
+// are written by hand.
+Declarator =
+  name:('IDENT' | 'ESCAPED_IDENT') Dimension* ('=' (TypeOrExpr | PropExpr))?
+| Preproc
+
+// A class's may be `local` or `protected`.
+Typedef =
+  '...' 'typedef' '...' DataType? Declarator ';'
+
+// A type for nets, and the function that resolves several drivers of one.
+NettypeDecl =
+  'nettype' DataType? Declarator ('with' resolver:Expr)? ';'
+
+// An expression with formals, substituted where it is called.
+LetDecl =
+  'let' name:('IDENT' | 'ESCAPED_IDENT') PortList? '=' Expr ';'
+
+// A type parameter may restrict the kind of type it takes: `type enum`,
+// `type interface class`.
+ParamDecl =
+  Attributes*
+  keyword:('parameter' | 'localparam' | 'specparam')?
+  'type'? forward:('enum' | 'struct' | 'union' | 'interface' | 'class')? 'class'?
+  DataType? Declarator (',' Declarator)* ';'?
+
+// ------------------------------------------------------------------- items
+
+ModuleDecl =
+  Attributes* keyword:('module' | 'macromodule') '...'
+  name:('IDENT' | 'ESCAPED_IDENT')
+  ImportDecl* ParamPortList? PortList? ';'
+  Item*
+  'endmodule' (':' 'IDENT')?
+
+InterfaceDecl =
+  Attributes* 'interface' '...' name:('IDENT' | 'ESCAPED_IDENT')
+  ImportDecl* ParamPortList? PortList? ';'
+  Item*
+  'endinterface' (':' 'IDENT')?
+
+ProgramDecl =
+  Attributes* 'program' '...' name:('IDENT' | 'ESCAPED_IDENT')
+  ImportDecl* ParamPortList? PortList? ';'
+  Item*
+  'endprogram' (':' 'IDENT')?
+
+// A module's, an interface's, a program's or a primitive's prototype, its
+// header alone. It declares nothing: the definition does, with `(.*)` for
+// these ports.
+ExternDecl =
+  Attributes* 'extern' keyword:('module' | 'macromodule' | 'interface' | 'program' | 'primitive') '...'
+  name:('IDENT' | 'ESCAPED_IDENT')
+  ImportDecl* ParamPortList? PortList? ';'
+
+// Instantiated as a module is, but what it holds checks rather than drives.
+CheckerDecl =
+  'checker' name:('IDENT' | 'ESCAPED_IDENT') PortList? ';'
+  Item*
+  'endchecker' (':' 'IDENT')?
+
+// A user-defined primitive: one output and the inputs after it, declared in
+// the header or after it, and the table that gives the output. A sequential
+// primitive's output is a `reg`, which `initial` may give a value.
+UdpDecl =
+  Attributes* 'primitive' name:('IDENT' | 'ESCAPED_IDENT') PortList ';'
+  Item*
+  'endprimitive' (':' 'IDENT')?
+
+UdpTable =
+  'table' (UdpEntry | Preproc | Verbatim)* 'endtable'
+
+// A row: the inputs, then a sequential primitive's current state, then the
+// output, or `-` to keep it. Which symbol may stand where depends on its
+// text, so the row's shape alone is the grammar's: `0 1 : 1;`,
+// `(01) ? : ? : -;`.
+UdpEntry =
+  ('...' | UdpEdge)* ';'
+
+// A change from one level to another, `(01)`.
+UdpEdge =
+  '(' '...' ')'
+
+ConfigDecl =
+  'config' name:('IDENT' | 'ESCAPED_IDENT') ';'
+  (ParamDecl | ConfigRule | Preproc | Verbatim)*
+  'endconfig' (':' 'IDENT')?
+
+// `design`, `default`, `instance` or `cell`, then `liblist` or `use`. The
+// names are libraries, cells and instances, a library's cell after a `.`.
+ConfigRule =
+  '...' (Expr | ArgList)* ';'
+
+PackageDecl =
+  Attributes* 'package' '...' name:('IDENT' | 'ESCAPED_IDENT') ';'
+  Item*
+  'endpackage' (':' 'IDENT')?
+
+// The first TypeRef is the class it extends when `extends` is written, and
+// the rest are what it implements.
+// An interface class may extend several interface classes.
+ClassDecl =
+  '...' 'class' '...' name:('IDENT' | 'ESCAPED_IDENT') ParamPortList?
+  ('extends' TypeRef ArgList? (',' TypeRef)*)?
+  ('implements' TypeRef (',' TypeRef)*)?
+  ';'
+  Item*
+  'endclass' (':' 'IDENT')?
+
+ParamPortList =
+  '#' '(' (ParamDecl | Preproc | Verbatim | ',')* ')'
+
+PortList =
+  '(' (Port | ModportMethod | Preproc | Verbatim | ',')* ')'
+
+// A direction, a net kind or `var` may come before the type, and a
+// subroutine's `ref` may be `const ref` or `ref static`. A formal's type
+// may be `sequence` or `property`. `.name(signal)` names its port apart from
+// the signal, `{a, b}` joins signals into one non-ANSI port, and `(.*)` takes
+// the ports of an `extern` prototype. A constructor's `default` stands for
+// the arguments of its base class's.
+Port =
+  Attributes* '...' DataType? Declarator? ConcatExpr?
+  ('.' ('IDENT' | 'ESCAPED_IDENT' | '*') ArgList?)?
+
+// A port declared in the body, for a header that only named it. A
+// subroutine's may be `const ref` or `ref static`.
+PortDecl =
+  Attributes* 'const'? direction:('input' | 'output' | 'inout' | 'ref') '...'
+  DataType? Declarator (',' Declarator)* ';'
+
+ModportDecl =
+  'modport' Modport (',' Modport)* ';'
+
+Modport =
+  name:('IDENT' | 'ESCAPED_IDENT') PortList
+
+// A subroutine a modport imports from its interface or exports to it, by
+// name or as a prototype. One without `import` or `export` takes the keyword
+// of the entry before it.
+ModportMethod =
+  Attributes* keyword:('import' | 'export')? subroutine:('function' | 'task')? TypeRef?
+  name:('IDENT' | 'ESCAPED_IDENT') PortList?
+
+ImportDecl =
+  keyword:('import' | 'export') ('...' | MacroCall)* ';'
+
+// The operand is an expression so that `1ns / 1ps` and a macro standing for
+// the literal need nothing of their own.
+TimeunitDecl =
+  keyword:('timeunit' | 'timeprecision') Expr ';'
+
+ContinuousAssign =
+  'assign' Strength? DelayControl? Assignment (',' Assignment)* ';'
+
+// How strongly a net is driven, `(weak0, pull1)`, or a pull gate drives it,
+// `(strong1)`, or the charge it holds, `(small)`.
+Strength =
+  '(' '...' ')'
+
+Assignment =
+  lhs:Expr
+  op:(
+    '=' | '<=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^='
+  | '<<=' | '>>=' | '<<<=' | '>>>='
+  )
+  (DelayControl | EventControl | RepeatControl)?
+  rhs:Expr
+
+// A UDP's instance takes a strength and a delay rather than parameters.
+Instantiation =
+  Attributes* TypeRef Strength? ('#' ArgList | DelayControl)? Instance (',' Instance)* ';'
+
+// A gate or a switch, with its terminals in order, the outputs first.
+GateInstantiation =
+  Attributes*
+  keyword:(
+    'and' | 'nand' | 'or' | 'nor' | 'xor' | 'xnor' | 'buf' | 'not'
+  | 'bufif0' | 'bufif1' | 'notif0' | 'notif1'
+  | 'nmos' | 'pmos' | 'rnmos' | 'rpmos' | 'cmos' | 'rcmos'
+  | 'tran' | 'rtran' | 'tranif0' | 'tranif1' | 'rtranif0' | 'rtranif1'
+  | 'pullup' | 'pulldown'
+  )
+  Strength? DelayControl? Instance (',' Instance)* ';'
+
+// Overrides a parameter of an instance anywhere in the design, by its path.
+Defparam =
+  'defparam' Assignment (',' Assignment)* ';'
+
+// Joins nets into one, each a name, a select or a concatenation of them.
+NetAlias =
+  'alias' Expr ('=' Expr)* ';'
+
+// Into every instance of a module, or into the instances named after `:`,
+// or into the one instance a path names.
+BindDirective =
+  'bind' target:Expr (':' Expr (',' Expr)*)? Instantiation
+
+// A gate's or a UDP's instance may be left unnamed.
+Instance =
+  name:('IDENT' | 'ESCAPED_IDENT')? Dimension* ArgList
+
+ProceduralBlock =
+  keyword:(
+    'always' | 'always_comb' | 'always_ff' | 'always_latch' | 'initial'
+  | 'final'
+  )
+  body:Item
+
+GenerateRegion =
+  'generate' Item* 'endgenerate'
+
+// A prototype stops at the `;`: it has no body and no `endfunction`. A
+// method defined outside where it is declared is named `class::name`, or
+// `port.name` for one an interface port's interface exports.
+FunctionDecl =
+  Attributes* '...' 'function' '...' DataType? '...'
+  PortList? ';'
+  Item*
+  'endfunction'? (':' '...')?
+
+TaskDecl =
+  Attributes* '...' 'task' '...'
+  PortList? ';'
+  Item*
+  'endtask'? (':' '...')?
+
+// A prototype stops at the `;`. One defined outside its class is named
+// `class::name`.
+ConstraintDecl =
+  '...' 'constraint' '...' (ConstraintBlock | ';')
+
+// ------------------------------------------------------------- constraints
+
+// An `if` or a `foreach` inside one is an IfStmt or a ForeachStmt over these.
+ConstraintBlock =
+  '{' Item* '}'
+
+// A `dist` is an expression; `unique` takes a list.
+ConstraintExpr =
+  qualifier:('soft' | 'unique' | 'disable')? 'soft'? (Expr | RangeList)? ';'
+
+// `a -> b` in a constraint: what follows may be a block, an `if` or another
+// implication, so it is an Item rather than an expression.
+Implication =
+  condition:Expr '->' Item
+
+SolveBefore =
+  'solve' Expr (',' Expr)* 'before' Expr (',' Expr)* ';'
+
+// -------------------------------------------------------------- assertions
+
+// `default clocking name;` makes one declared elsewhere the default.
+ClockingDecl =
+  ('default' | 'global')? 'clocking' name:('IDENT' | 'ESCAPED_IDENT')?
+  (EventControl ';' Item* 'endclocking' (':' 'IDENT')? | ';')
+
+// A direction, each with an edge and a delay it samples or drives at, then
+// the signals; or `default` and the skews alone.
+ClockingItem =
+  'default'? ('input' | 'output' | 'inout' | 'posedge' | 'negedge' | 'edge' | DelayControl)*
+  (Declarator (',' Declarator)*)? ';'
+
+// A sequence is a property, so one union serves both.
+PropExpr =
+  Expr | PropertyBinExpr | PropertyUnaryExpr | PropertyParen | PropertyIf
+| PropertyCase | ClockedProperty | SequenceDelay | Repetition
+
+// A `restrict` runs nothing, so what follows it is `;`; a `cover` has no
+// `else`.
+ConcurrentAssertion =
+  keyword:('assert' | 'assume' | 'cover' | 'restrict' | 'expect')
+  ('property' | 'sequence')? '(' PropertySpec ')' pass:Item? ('else' fail:Item)?
+
+DefaultDisable =
+  'default' 'disable' 'iff' Expr ';'
+
+PropertySpec =
+  EventControl? ('disable' 'iff' ParenExpr)? PropExpr
+
+// A port may be `local`, and typed `sequence`, `property` or `untyped`.
+PropertyDecl =
+  'property' name:('IDENT' | 'ESCAPED_IDENT') PortList? ';'
+  VarDecl* PropertySpec ';'?
+  'endproperty' (':' 'IDENT')?
+
+SequenceDecl =
+  'sequence' name:('IDENT' | 'ESCAPED_IDENT') PortList? ';'
+  VarDecl* PropertySpec ';'?
+  'endsequence' (':' 'IDENT')?
+
+PropertyBinExpr =
+  lhs:PropExpr
+  op:(
+    '|->' | '|=>' | '#-#' | '#=#' | 'until' | 's_until' | 'until_with'
+  | 's_until_with' | 'implies' | 'iff' | 'or' | 'and' | 'intersect' | 'within'
+  | 'throughout'
+  )
+  rhs:PropExpr
+
+// A range for `nexttime`, `always` and the like, or a condition for
+// `accept_on` and the like.
+PropertyUnaryExpr =
+  op:(
+    'not' | 'nexttime' | 's_nexttime' | 'always' | 's_always' | 'eventually'
+  | 's_eventually' | 'accept_on' | 'reject_on' | 'sync_accept_on'
+  | 'sync_reject_on' | 'strong' | 'weak' | 'first_match'
+  )
+  ('[' Expr (':' Expr)? ']' | ParenExpr)? PropExpr
+
+// What a match assigns follows the sequence, between commas.
+PropertyParen =
+  '(' PropExpr (',' (Assignment | Expr))* ')'
+
+PropertyIf =
+  'if' ParenExpr then_branch:PropExpr ('else' else_branch:PropExpr)?
+
+PropertyCase =
+  'case' ParenExpr PropertyCaseItem* 'endcase'
+
+// Values, or `default`, then the property and its `;`.
+PropertyCaseItem =
+  ('default' ':'? | Expr (',' Expr)* ':') PropExpr ';'
+
+ClockedProperty =
+  EventControl PropExpr
+
+SequenceDelay =
+  PropExpr? CycleDelay PropExpr
+
+CycleDelay =
+  '##' ('[' ('*' | '+' | Expr ':' Expr | Expr) ']' | Expr)
+
+Repetition =
+  PropExpr '[' op:('*' | '=' | '->' | '+') (Expr (':' Expr)?)? ']'
+
+// ---------------------------------------------------------------- coverage
+
+// Sampled on an event, or by a `sample` function with the arguments it
+// names.
+CovergroupDecl =
+  'covergroup' 'extends'? name:('IDENT' | 'ESCAPED_IDENT') PortList?
+  (EventControl | 'with' 'function' 'IDENT' PortList | '@@' ParenExpr)? ';'
+  Item*
+  'endgroup' (':' 'IDENT')?
+
+Coverpoint =
+  Attributes* DataType? (label:('IDENT' | 'ESCAPED_IDENT') ':')? 'coverpoint' Expr ('iff' ParenExpr)? (BinsBlock | ';')
+
+Cross =
+  Attributes* (label:('IDENT' | 'ESCAPED_IDENT') ':')? 'cross' Expr (',' Expr)* ('iff' ParenExpr)?
+  (BinsBlock | ';')
+
+// Bins, and options, which are assignments.
+BinsBlock =
+  '{' Item* '}'
+
+// What the bins count: values, the values of a cover point `with` a
+// condition, transitions, what no other bin counts, or in a cross a
+// selection of other bins.
+Bins =
+  Attributes* 'wildcard'? keyword:('bins' | 'illegal_bins' | 'ignore_bins') name:('IDENT' | 'ESCAPED_IDENT')
+  ('[' Expr? ']')? '='
+  (RangeList WithClause? | TransSet (',' TransSet)* | 'default' 'sequence'?
+  | Expr ('matches' Expr)?)
+  ('iff' ParenExpr)? ';'
+
+// Values and ranges, `=>` between the steps, and repetitions such as `[*2]`.
+TransSet =
+  '(' ('[' | ']' | ':' | ',' | '=>' | '*' | '->' | '=' | Expr)* ')'
+
+BinsofExpr =
+  'binsof' '(' Expr ')' ('intersect' RangeList)?
+
+// ----------------------------------------------------------------- specify
+
+SpecifyBlock =
+  'specify' Item* 'endspecify'
+
+// From inputs to outputs, `=>` each to its own and `*>` each to all, under
+// `if` a state or `ifnone`. An input may name its edge, and the outputs the
+// data that reaches them, `(q +: d)`. The terminals, the polarity and the
+// arrow are loose, since `+=>` is lexed as `+=` and `>`.
+SpecifyPath =
+  ('if' condition:ParenExpr | 'ifnone')? '(' '...' Expr* '...' ')' '=' Expr (',' Expr)* ';'
+
+TimingCheck =
+  name:'SYSTEM_IDENT' ArgList ';'
+
+PulseDecl =
+  ('pulsestyle_onevent' | 'pulsestyle_ondetect' | 'showcancelled' | 'noshowcancelled')
+  Expr (',' Expr)* ';'
+
+// -------------------------------------------------------------- statements
+
+// `begin` ... `end`, or `fork` ... `join`. An attribute written before the
+// `begin` is the block's.
+Block =
+  Attributes* open:('begin' | 'fork') (':' 'IDENT')?
+  Item*
+  close:('end' | 'join' | 'join_any' | 'join_none') (':' 'IDENT')?
+
+ExprStmt =
+  (Assignment | Expr)? ';'
+
+LabeledStmt =
+  label:('IDENT' | 'ESCAPED_IDENT') ':' Item
+
+// A conditional branch may end after the condition, leaving the statement
+// it guards to follow the `endif`.
+IfStmt =
+  qualifier:('unique' | 'unique0' | 'priority')? 'if'
+  condition:ParenExpr then_branch:Item? ('else' else_branch:Item?)?
+
+// A `randcase` has no expression, and weights for values.
+CaseStmt =
+  qualifier:('unique' | 'unique0' | 'priority')?
+  keyword:('case' | 'casex' | 'casez' | 'randcase')
+  ParenExpr? ('inside' | 'matches')?
+  (CaseItem | Preproc | Verbatim)*
+  'endcase'
+
+// Values, or `default`, then the arm.
+CaseItem =
+  '...' Expr* ':'? Item
+
+// The production to start from, then a grammar the statement walks at random.
+RandsequenceStmt =
+  'randsequence' ParenExpr (Production | Preproc)* 'endsequence'
+
+// A return type and arguments if the production takes them, then the rules it
+// may become, `|` between them.
+Production =
+  DataType? name:('IDENT' | 'ESCAPED_IDENT') PortList? ':'
+  ProductionRule ('|' ProductionRule)* ';'
+
+// Productions to run in turn, each a name or a call; after `rand join`, run
+// interleaved. The weight is how often the rule is chosen, and its block runs
+// when it is.
+ProductionRule =
+  ('rand' 'join' ParenExpr?)?
+  (Expr | ProductionBlock | ProductionIf | ProductionRepeat | ProductionCase)*
+  (':=' weight:Expr ProductionBlock?)?
+
+ProductionBlock =
+  '{' Item* '}'
+
+ProductionIf =
+  'if' condition:ParenExpr then_production:Expr ('else' else_production:Expr)?
+
+ProductionRepeat =
+  'repeat' count:ParenExpr Expr
+
+ProductionCase =
+  'case' ParenExpr ProductionCaseItem* 'endcase'
+
+ProductionCaseItem =
+  ('default' ':'? | Expr (',' Expr)* ':') Expr ';'
+
+ForStmt =
+  'for' header:ParenExpr body:Item
+
+ForeachStmt =
+  'foreach' header:ForeachHeader body:Item
+
+// The array, then in brackets the variables the loop declares, one per
+// dimension; any of them may be left out, as in `a[, j]`.
+ForeachHeader =
+  '(' array:Expr '[' ('IDENT' | 'ESCAPED_IDENT' | ',')* ']' ')'
+
+WhileStmt =
+  'while' condition:ParenExpr body:Item
+
+DoWhileStmt =
+  'do' body:Item 'while' condition:ParenExpr ';'
+
+RepeatStmt =
+  'repeat' count:ParenExpr body:Item
+
+ForeverStmt =
+  'forever' body:Item
+
+ReturnStmt =
+  'return' Expr? ';'
+
+BreakStmt =
+  'break' ';'
+
+ContinueStmt =
+  'continue' ';'
+
+DisableStmt =
+  'disable' ('fork' | Expr) ';'
+
+WaitStmt =
+  'wait' ('fork' | ParenExpr Item?) ';'?
+
+// Runs what follows if its events come in turn, and what follows `else` if
+// they do not.
+WaitOrderStmt =
+  'wait_order' events:ParenExpr pass:Item? ('else' fail:Item)?
+
+// `force` and `assign` take an assignment, `release` and `deassign` what it
+// assigned.
+ProceduralAssign =
+  keyword:('force' | 'release' | 'assign' | 'deassign') (Assignment | Expr) ';'
+
+// Deferred by `#0` or `final`. The statement run when it holds may be left
+// out before `else`; a `cover` has no `else`.
+ImmediateAssertion =
+  keyword:('assert' | 'assume' | 'cover') ('#' 'INT_LITERAL' | 'final')?
+  condition:ParenExpr pass:Item? ('else' fail:Item)?
+
+EventTrigger =
+  op:('->' | '->>') (DelayControl | EventControl | RepeatControl)? Expr ';'
+
+// A timing control, and the statement it delays or `;`.
+TimingStmt =
+  Attributes* (EventControl | DelayControl) Item? ';'?
+
+EventControl =
+  '@' ('*' | Expr)
+
+DelayControl =
+  op:('#' | '##') Expr
+
+// An event waited for a number of times before an assignment takes its value.
+RepeatControl =
+  'repeat' count:ParenExpr EventControl

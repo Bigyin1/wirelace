@@ -1,0 +1,20 @@
+[package]
+name = "wirelace-text"
+description = "Files, spans, and macro-expansion provenance for SystemVerilog tooling"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+include = ["src/**/*"]
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+wirelace-testing.workspace = true

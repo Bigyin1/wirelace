@@ -1,0 +1,26 @@
+[package]
+name = "wirelace-fmt"
+description = "SystemVerilog formatter that leaves the preprocessed meaning unchanged"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+include = ["src/**/*"]
+
+[lints]
+workspace = true
+
+[dependencies]
+rowan.workspace = true
+rustc-hash.workspace = true
+wirelace-parse.workspace = true
+wirelace-preproc.workspace = true
+wirelace-syntax.workspace = true
+wirelace-text.workspace = true
+
+[dev-dependencies]
+wirelace-testing.workspace = true

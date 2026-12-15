@@ -1,0 +1,9 @@
+[workspace]
+members = ["cargo:."]
+
+# Local native builds. GitHub Actions also packages the CentOS 7 wheel.
+[dist]
+cargo-dist-version = "0.34.0"
+targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "aarch64-unknown-linux-musl", "x86_64-unknown-linux-gnu", "x86_64-unknown-linux-musl", "x86_64-pc-windows-msvc"]
+unix-archive = ".tar.gz"
+windows-archive = ".tar.gz"

@@ -1,0 +1,45 @@
+// Inline and hidden comments leave the surrounding indentation alone.
+(* wirelace_regions *)
+module m;
+  logic a ; // region Inline
+  // After inline
+  logic b ;
+  // A flat comment
+  logic c ;
+  logic d ; // trailing comment
+            // Continued at the same column.
+            // More text in the same comment run.
+  logic e ;
+  logic f ;
+  (* wirelace_skip *) initial begin
+     // Hidden comment
+     f    =    1;
+  end
+  logic g;
+  // Visible comment
+  (* wirelace_skip *) initial begin
+     f    =    2;
+     // Hidden comment
+  end
+  logic h;
+endmodule
+
+module implicit;
+  // Input
+    logic [3:0] data  ;
+    logic       valid ;
+  // Result
+    logic       ready;
+  // The declaration below is outside both regions.
+  logic done;
+endmodule
+
+// A skipped declaration ends the region. A continued comment stays with its row.
+module continued;
+  // > State
+    logic a          ; // tail
+                       // > not a heading
+    logic next_state ;
+  (* wirelace_skip *) logic raw    ;
+  logic outside;
+endmodule

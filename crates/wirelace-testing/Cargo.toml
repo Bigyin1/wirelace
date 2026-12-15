@@ -1,0 +1,15 @@
+[package]
+name = "wirelace-testing"
+description = "What the workspace's tests and examples share: the corpus walker, the snapshot loop, a temporary directory"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+expect-test.workspace = true

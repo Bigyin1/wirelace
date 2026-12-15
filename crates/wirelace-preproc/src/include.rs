@@ -1,0 +1,57 @@
+//! Search path configuration and resolution for `` `include `` directives.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use wirelace_text::clean;
+
+/// Maximum nesting depth for `` `include `` directives before triggering an error.
+///
+/// IEEE 1800-2023 §22.4 requires support for at least 15 levels of nesting.
+pub const MAX_DEPTH: usize = 200;
+
+/// Search directories for resolving `` `include `` directive targets.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub(crate) struct Includes {
+    /// Search paths for quoted includes (`` `include "filename" ``).
+    pub quoted: Vec<PathBuf>,
+    /// Search paths for angle-bracket includes (`` `include <filename> ``).
+    pub angle: Vec<PathBuf>,
+    /// Files a quoted include no search path resolves may name by a suffix
+    /// of their path, by file name. Shared, since a build is cloned for
+    /// every file. Ordered, so that a build can be hashed.
+    pub by_suffix: Arc<BTreeMap<OsString, Vec<PathBuf>>>,
+}
+
+impl Includes {
+    /// Resolves candidate file paths for `name` in priority order.
+    ///
+    /// If `name` is an absolute path, only the normalized path is returned.
+    /// Otherwise each configured search path is, for its kind of include.
+    pub fn search(&self, name: &str, angle: bool) -> Vec<PathBuf> {
+        let name = Path::new(name);
+        if name.is_absolute() {
+            return vec![clean(name)];
+        }
+        let list = if angle { &self.angle } else { &self.quoted };
+        list.iter().map(|dir| clean(&dir.join(name))).collect()
+    }
+
+    /// The files among those searched by suffix whose path ends in `name`,
+    /// a whole component at a time.
+    pub fn suffixed(&self, name: &str) -> Vec<PathBuf> {
+        let name = clean(Path::new(name));
+        if name.has_root() {
+            return Vec::new();
+        }
+        let Some(file_name) = name.file_name() else {
+            return Vec::new();
+        };
+        (self.by_suffix.get(file_name).into_iter().flatten())
+            .filter(|path| path.ends_with(&name))
+            .cloned()
+            .collect()
+    }
+}

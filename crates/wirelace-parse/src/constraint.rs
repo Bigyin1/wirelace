@@ -1,0 +1,142 @@
+//! Parsing rules for constraints: the body of a `constraint`, and the block
+//! after `randomize() with`.
+//!
+//! An `if` or a `foreach` among them is the statement's rule, run in
+//! [`Scope::Constraint`] so that its arms are constraints too.
+
+use super::decl::semicolon;
+use super::event::{Completed, Marker};
+use super::expr::{antecedent, expr, range_list};
+use super::source::Tokens;
+use super::stmt::{foreach_stmt, if_stmt};
+use super::verbatim::{Context, verbatim};
+use super::{Parser, Scope, Snapshot, any, entries, preprocessor};
+use wirelace_syntax::SyntaxKind::*;
+
+/// Parses `{`, the constraints inside, and `}`.
+pub(super) fn block<T: Tokens>(parser: &mut Parser<T>) -> Completed {
+    let marker = parser.start();
+    // Where the `}` is, so that a constraint no rule takes cannot run past it.
+    let close = parser.past_group(0).saturating_sub(1);
+    let end = parser.ahead(close as u32);
+    parser.bump();
+
+    parser.fenced(end, |parser| entries(parser, Scope::Constraint, &[]));
+
+    if parser.at(R_BRACE) {
+        parser.bump();
+    }
+    parser.complete(marker, CONSTRAINT_BLOCK)
+}
+
+/// Parses one constraint at the cursor, falling back to verbatim recovery if
+/// no rule matches.
+pub(super) fn item<T: Tokens>(parser: &mut Parser<T>) {
+    if parser.at(TICK_IDENT) && !preprocessor::continued(parser) && preprocessor::any(parser) {
+        return;
+    }
+    if one(parser).is_some() {
+        return;
+    }
+    verbatim(parser, Context::Terminated);
+}
+
+/// Attempts to parse a constraint, rolling back on failure.
+fn one<T: Tokens>(parser: &mut Parser<T>) -> Option<Completed> {
+    let before = parser.snapshot();
+    let marker = parser.start();
+
+    match parser.kind(0) {
+        L_BRACE if is_block(parser) => {
+            parser.abandon(marker);
+            Some(block(parser))
+        }
+        IF_KW => if_stmt(parser, marker),
+        FOREACH_KW => foreach_stmt(parser, marker),
+        SOLVE_KW => solve_before(parser, marker, before),
+        SOFT_KW => {
+            parser.bump();
+            expr(parser);
+            parser.terminated(marker, before, CONSTRAINT_EXPR)
+        }
+        DISABLE_KW if parser.kind(1) == SOFT_KW => {
+            parser.bump();
+            parser.bump();
+            expr(parser);
+            parser.terminated(marker, before, CONSTRAINT_EXPR)
+        }
+        // Most often after a macro that stands for a constraint.
+        SEMICOLON => parser.terminated(marker, before, CONSTRAINT_EXPR),
+        UNIQUE_KW if parser.kind(1) == L_BRACE => {
+            parser.bump();
+            range_list(parser, false);
+            parser.terminated(marker, before, CONSTRAINT_EXPR)
+        }
+        _ => {
+            if antecedent(parser).is_none() {
+                return parser.decline(marker, before);
+            }
+            match parser.kind(0) {
+                MINUS_GT => {
+                    parser.bump();
+                    any(parser);
+                    Some(parser.complete(marker, IMPLICATION))
+                }
+                // `<->` is an expression all the same, and rarely written.
+                LT_MINUS_GT => {
+                    parser.abandon(marker);
+                    parser.rollback(before);
+                    let marker = parser.start();
+                    expr(parser);
+                    parser.terminated(marker, before, CONSTRAINT_EXPR)
+                }
+                _ => parser.terminated(marker, before, CONSTRAINT_EXPR),
+            }
+        }
+    }
+}
+
+/// Whether the `{` at the cursor opens constraints rather than a
+/// concatenation: they are empty, hold a `;`, which no expression does, or
+/// start with a keyword no expression starts with, perhaps inside braces of
+/// their own: `{ if (m) {} }`.
+fn is_block<T: Tokens>(parser: &Parser<T>) -> bool {
+    let end = parser.past_group(0);
+    // A set nested in it is one if the innermost is.
+    let mut first = 1;
+    while parser.kind(first) == L_BRACE {
+        first += 1;
+    }
+    match parser.kind(first) {
+        R_BRACE | IF_KW | FOREACH_KW | SOFT_KW | SOLVE_KW | UNIQUE_KW => true,
+        DISABLE_KW => parser.kind(first + 1) == SOFT_KW,
+        _ => (1..end).any(|ahead| parser.kind(ahead) == SEMICOLON),
+    }
+}
+
+/// Parses `solve`, the variables solved first, `before`, the ones after, and
+/// `;`.
+fn solve_before<T: Tokens>(
+    parser: &mut Parser<T>,
+    marker: Marker,
+    before: Snapshot,
+) -> Option<Completed> {
+    parser.bump();
+    variables(parser);
+    if !parser.at(BEFORE_KW) {
+        return parser.decline(marker, before);
+    }
+    parser.bump();
+    variables(parser);
+    if !semicolon(parser) {
+        return parser.decline(marker, before);
+    }
+    Some(parser.complete(marker, SOLVE_BEFORE))
+}
+
+/// Parses the variables on one side of `before`, between commas.
+fn variables<T: Tokens>(parser: &mut Parser<T>) {
+    while expr(parser).is_some() && parser.at(COMMA) {
+        parser.bump();
+    }
+}

@@ -1,0 +1,37 @@
+[package]
+name = "wirelace"
+description = "SystemVerilog and Verilog formatter for RTL projects"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../docs/formatter.md"
+publish = false
+
+[[bin]]
+name = "wirelace"
+path = "src/main.rs"
+doc = false
+
+[package.metadata.dist]
+dist = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wirelace-fmt.workspace = true
+wirelace-parse.workspace = true
+wirelace-text.workspace = true
+globset.workspace = true
+ignore.workspace = true
+mimalloc.workspace = true
+rayon.workspace = true
+serde.workspace = true
+similar.workspace = true
+toml.workspace = true
+usage-rs.workspace = true
+
+[dev-dependencies]
+wirelace-testing.workspace = true
