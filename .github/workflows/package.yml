@@ -1,6 +1,8 @@
-name: Build WireLace packages
+name: Build and release WireLace
 
 on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
 
 permissions:
@@ -63,17 +65,28 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/download-artifact@v8.0.2
         with:
           pattern: wirelace-wheel-*
           path: wheels
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: wirelace-sdist
+          path: source
       - name: Package native executables and checksum the archives
         run: |
           mkdir dist archives
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "wirelace") | .version')
+          test -s "source/wirelace-$version.tar.gz"
+          tar -tzf "source/wirelace-$version.tar.gz" > sources.txt
+          grep -Fxq "wirelace-$version/pyproject.toml" sources.txt
           for dir in wheels/wirelace-wheel-*; do
             bash scripts/archive.sh "${dir##*/wirelace-wheel-}" "$dir"/*.whl archives
-            cp "$dir"/*.whl dist/
+            cp "$dir"/"wirelace-$version-"*.whl dist/
           done
+          test "$(find dist -name '*.whl' | wc -l)" -eq 7
+          echo "VERSION=$version" >> "$GITHUB_ENV"
           test "$(find archives -name '*.tar.gz' | wc -l)" -eq 7
           (cd archives && sha256sum *.tar.gz > SHA256SUMS)
       - name: Check that the release tag matches the package version
@@ -81,9 +94,10 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          package=$(cargo pkgid --locked --offline -p wirelace)
-          version=${package##*[@#]}
-          test "$RELEASE_TAG" = "v$version"
+          test "$RELEASE_TAG" = "v$VERSION"
+          git merge-base --is-ancestor HEAD origin/main
+          awk -v heading="[$VERSION]" '/^## / {show = index($2, heading) == 1; next} show' CHANGELOG.md > archives/notes.md
+          grep -q "[^[:space:]]" archives/notes.md
       - name: Install and format on CentOS 7 with Python 3.10
         run: |
           docker run --rm -v "$PWD:/repo:ro" quay.io/pypa/manylinux2014_x86_64 bash -euc '
@@ -99,3 +113,53 @@ jobs:
           name: native-archives
           path: archives/*
           if-no-files-found: error
+
+  github-release:
+    needs: verify
+    if: github.repository == 'Bigyin1/wirelace' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: github-release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: native-archives
+      - name: Publish native archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "$TAG" --verify-tag --title "WireLace $TAG" \
+            --notes-file notes.md *.tar.gz SHA256SUMS
+
+  pypi:
+    needs: github-release
+    if: github.repository == 'Bigyin1/wirelace' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: pypi-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: wirelace-*
+          merge-multiple: true
+          path: dist
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+      - name: Publish wheels and source distribution
+        env:
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN || secrets.PYPI_TOKEN }}
+        run: |
+          if [[ -n "$UV_PUBLISH_TOKEN" ]]; then
+            uv publish --trusted-publishing never dist/*
+          else
+            unset UV_PUBLISH_TOKEN
+            uv publish --trusted-publishing always dist/*
+          fi

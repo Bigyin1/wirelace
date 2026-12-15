@@ -4,9 +4,22 @@ WireLace formats Verilog and SystemVerilog. It aligns ports, signals,
 connections and assignments, preserves expression breaks, and checks that
 the preprocessor sees equivalent tokens before writing a file.
 
+## Installation
+
+Download a [native archive](https://github.com/Bigyin1/wirelace/releases/latest)
+for your platform, verify it against `SHA256SUMS`, and place the executable
+on your PATH. For CentOS 7 x86-64, use the `centos7-x86_64` archive.
+
+With Python 3.10 or newer, install the same command from PyPI.
+
+```sh
+python -m pip install wirelace
+wirelace --version
+```
+
 ## Run locally
 
-Build with Rust 1.100 or newer. An unpacked native archive needs no Python.
+Building from source requires Rust 1.100 or newer.
 
 ```sh
 cargo build --locked --release

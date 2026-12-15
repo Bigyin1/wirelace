@@ -25,14 +25,26 @@ See `dist-workspace.toml` for other native Rust targets.
 
 ## Automation
 
-CI checks formatting, Clippy, tests, docs and CLI behavior. The manually
-dispatched **Build WireLace packages** workflow produces seven wheels, the
-Python source archive and seven native tarballs with SHA-256 checksums.
-It builds Linux glibc and musl on x86-64 and ARM64, CentOS 7 x86-64, macOS
-ARM64 and Windows x64. Each tarball uses the executable from its matching
-wheel. The CentOS check runs both distributions on glibc 2.17 with Python
-3.10 for the wheel.
+Run **Build and release WireLace** manually to test a branch without publishing.
+The workflow builds seven wheels and native tarballs, plus the Python source
+distribution. Targets cover glibc and musl Linux on x86-64 and ARM64, CentOS 7
+x86-64, macOS ARM64 and Windows x64. The CentOS check runs both the standalone
+executable and the wheel with Python 3.10 on glibc 2.17.
 
-Download the native archives artifact, verify it with `sha256sum -c SHA256SUMS`,
-and unpack the appropriate tarball. The workflows only build and test.
-GitHub Releases, tag creation and publishing to PyPI are disabled.
+## Publishing a release
+
+1. Review the CLI version, lockfile and changelog in a release PR. The
+   changelog section must start with `## [X.Y.Z]`.
+2. After approval and integration, verify CI and the exact commit on `main`.
+   Push a new annotated `vX.Y.Z` tag for that commit to `Bigyin1/wirelace`.
+3. The tag starts the same build. CI verifies the commit belongs to `main`
+   and the tag matches the package version. It publishes the native archives
+   and `SHA256SUMS` to GitHub Releases, then the wheels and sdist to PyPI.
+4. Verify the release assets and install the exact version from PyPI.
+   If a publish job fails, fix the cause and rerun only failed jobs.
+   Keep the original tag and any published distributions intact.
+
+Configure a PyPI trusted publisher for project `wirelace`, repository
+`Bigyin1/wirelace`, workflow `package.yml`, and environment `pypi`.
+For token-based publishing, the job also accepts the GitHub Actions secret
+`PYPI_API_TOKEN` or `PYPI_TOKEN`. A configured token takes precedence.
