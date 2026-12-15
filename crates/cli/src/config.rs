@@ -18,9 +18,8 @@ struct Manifest {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 struct Settings {
-    width: Option<usize>,
-    indent: Option<usize>,
-    max_pad: Option<usize>,
+    #[serde(flatten)]
+    options: Options,
     exclude: Vec<String>,
 }
 
@@ -44,9 +43,7 @@ impl Config {
             let config: Manifest =
                 toml::from_str(&text).map_err(|e| error::io(path, io::Error::other(e)))?;
             let fmt = config.fmt;
-            options.width = fmt.width.unwrap_or(options.width);
-            options.indent = fmt.indent.unwrap_or(options.indent);
-            options.max_pad = fmt.max_pad.unwrap_or(options.max_pad);
+            options = fmt.options;
             for pattern in fmt.exclude {
                 let glob = GlobBuilder::new(&pattern)
                     .literal_separator(true)
@@ -85,4 +82,17 @@ fn discover(cwd: &Path) -> io::Result<Option<PathBuf>> {
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn both_templates_use_formatter_defaults() {
+        for template in [crate::config_template(), crate::FULL_CONFIG.to_owned()] {
+            let config: Manifest = toml::from_str(&template).unwrap();
+            assert_eq!(config.fmt.options, Options::default());
+            assert!(config.fmt.exclude.is_empty());
+        }
+    }
 }

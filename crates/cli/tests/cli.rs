@@ -157,3 +157,65 @@ fn invalid_inputs_never_modify_the_named_file() {
         assert_eq!(fs::read_to_string(&file).unwrap(), "module m; endmodule");
     }
 }
+
+#[test]
+fn full_template_is_opt_in_and_cannot_overwrite_a_file() {
+    let dir = Fixture::new("full-init");
+    for args in [
+        vec!["--full"],
+        vec!["--init", "--full", "m.sv"],
+        vec!["--full", "--init", "-f", "list.f"],
+        vec!["--init", "--full", "--jobs", "1"],
+    ] {
+        assert_eq!(
+            driver(&dir).args(args).output().unwrap().status.code(),
+            Some(2)
+        );
+    }
+    assert!(
+        driver(&dir)
+            .args(["--init", "--full"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let file = dir.path().join(MANIFEST);
+    let config = fs::read_to_string(&file).unwrap();
+    assert!(config.contains("ternary-alignment = \"none\""));
+    assert!(config.contains("# expression-max-pad"));
+    assert!(
+        !driver(&dir)
+            .args(["--full", "--init"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), config);
+    let style = driver(&dir).arg("--style").output().unwrap();
+    assert!(String::from_utf8(style.stdout).unwrap().contains(&config));
+}
+
+#[test]
+fn typed_options_apply_and_bad_settings_leave_inputs_alone() {
+    let dir = Fixture::new("formatting-options");
+    let file = dir.file("m.sv", "module m; assign x={a,\nb}; endmodule");
+    let manifest = dir.file(MANIFEST, "[fmt]\nconcat-layout='preserve'\n");
+    assert!(driver(&dir).arg("m.sv").output().unwrap().status.success());
+    let before = fs::read_to_string(&file).unwrap();
+    assert!(before.contains("{a,\n"));
+    for entry in [
+        "instance-commas='left'",
+        "align-pattern-commas=1",
+        "expression-max-pad=-1",
+        "case_alignment='body'",
+        "infer-regions=true",
+        "profile='lowrisc'",
+    ] {
+        fs::write(&manifest, format!("[fmt]\n{entry}\n")).unwrap();
+        let result = driver(&dir).arg("m.sv").output().unwrap();
+        assert!(!result.status.success(), "{entry}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), before);
+    }
+}

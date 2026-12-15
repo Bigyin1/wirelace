@@ -1,0 +1,38 @@
+[fmt]
+width = 100
+indent = 2
+max-pad = 12
+# Inherit max-pad unless set. Use a larger limit for long expressions.
+# expression-max-pad = 32
+exclude = []
+
+# Placement of movable commas in named parameter and port connections. auto | leading | trailing
+instance-commas = "auto"
+# Which parentheses to align for named connections. both | open | none
+instance-alignment = "both"
+# Include empty connections in the closing parenthesis column.
+pad-empty-connections = true
+# Align trailing semicolons on signal declarations.
+align-semicolons = true
+# Align trailing commas on ANSI port declarations.
+align-port-commas = true
+# Align trailing commas in module parameter declarations.
+align-parameter-commas = false
+# Align trailing commas of assignment pattern entries.
+align-pattern-commas = false
+# When indentation under ordinary comments starts a region. attribute | always | never
+infer-regions = "attribute"
+# Share alignment across sibling regions or keep it local. siblings | local
+region-alignment = "siblings"
+# Placement of a single statement after a conditional or loop. preserve | expand | compact
+single-statement = "preserve"
+# Align one-line case items by body or colon. none | body | colon
+case-alignment = "none"
+# Align operators in multiline conditional chains. none | question | both
+ternary-alignment = "none"
+# Line breaks in concatenations. compact | preserve | vertical
+concat-layout = "compact"
+# Line breaks in assignment patterns. compact | preserve | vertical
+pattern-layout = "compact"
+# Column to align in keyed assignment patterns. value | colon | none
+pattern-alignment = "value"
