@@ -1,6 +1,7 @@
 mod config;
 mod error;
 mod filelist;
+mod presets;
 mod sources;
 
 use std::fs::{self, File};

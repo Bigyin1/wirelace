@@ -1,0 +1,348 @@
+# Keys are relative to [fmt]. Values and profile overrides come from the CLI.
+[options]
+"profile" = "Start from a named style and override individual keys."
+"width" = "Target line width in columns. Unbreakable text may exceed it."
+"indent" = "Spaces per indentation level."
+"max-pad" = "Base limit for extra alignment spaces. Signal and ANSI port columns may use twice this value."
+"exclude" = "Paths and globs to omit relative to the project file."
+"overrides" = "Ordered file and directory rules with their own settings."
+"regions.infer" = "Infer headings from indentation under an attribute, always or never."
+"regions.alignment" = "Share columns across sibling groups or keep each group local."
+"declarations.align-semicolons" = "Line up semicolons on signal declarations."
+"declarations.align-port-commas" = "Line up trailing ANSI port commas within each group."
+"declarations.align-parameter-commas" = "Line up trailing commas after parameter values."
+"declarations.align-struct-members" = "Align fields and dimensions in structures and unions."
+"declarations.align-modport-commas" = "Align trailing commas within modport groups."
+"instances.commas" = "Follow the first separator or choose leading or trailing commas."
+"instances.alignment" = "Align both parentheses, opening parentheses only or neither."
+"instances.pad-empty-connections" = "Allow padding inside empty connections in both mode."
+"instances.close-max-pad" = "Limit spaces before closing parentheses independently."
+"expressions.max-pad" = "Limit padding in expressions and value columns."
+"expressions.align-operators" = "Align compatible operators in adjacent expressions."
+"expressions.align-indices" = "Align decimal indices and bounds of matching direct references."
+"expressions.ternary-alignment" = "Align question marks or both operators in ternary chains."
+"expressions.inline-ternary-alignment" = "Align neighboring single ternaries."
+"statements.single-statement" = "Preserve, expand or compact unbraced statements."
+"statements.case-alignment" = "Align case labels at the colon or at the body."
+"lists.concat-layout" = "Control breaks inside concatenations."
+"lists.pattern-layout" = "Control breaks inside assignment patterns."
+"lists.pattern-alignment" = "Align keyed assignment pattern fields at values or colons."
+"lists.align-pattern-commas" = "Align trailing commas in assignment patterns."
+
+[topics.general]
+title = "Spacing and alignment"
+intro = "Start with the project width and padding budget. See where a long row splits a column."
+
+[topics.general.rules.padding]
+title = "Indentation and alignment limits"
+text = "Each block adds one indentation level. The long name can split the assignment column when the padding exceeds the limit. A blank line always separates groups."
+options = ["max-pad","width"]
+keywords = ["vertical alignment","limits","indentation","spacing","how much padding"]
+related = ["storage","instance"]
+limit = "A token that cannot be split may exceed the requested width."
+
+[topics.general.rules.bounds]
+title = "Closing parentheses"
+text = "Compare the short clock connection with the packed payload. Set close-max-pad to 16 to separate widely differing lengths while keeping the opening column."
+options = ["instances.close-max-pad","instances.alignment"]
+keywords = ["closing parenthesis","limit padding","align parentheses"]
+related = ["instance"]
+limit = "When alignment is set to open or none, the closing limit has no effect."
+
+[topics.basics]
+title = "Modules and design units"
+intro = "Start with the boundaries of a design. Follow the indentation from the module header down to a generated instance."
+
+[topics.basics.rules.module]
+title = "Module headers and end labels"
+text = "The module has a parameter list, four ports and a named end. Compare the indentation of the reset branch with the clocked update."
+options = ["indent","width"]
+keywords = ["always_ff","nonblocking assignment","clock reset","module header"]
+related = ["generate"]
+symbols = ["<="]
+
+[topics.basics.rules.package]
+title = "Packages and enumerations"
+text = "Each state gets its own line. The importing module keeps the qualified type in its port list."
+options = ["indent"]
+keywords = ["enum typedef import","package","qualified names"]
+related = ["views"]
+symbols = ["::"]
+
+[topics.basics.rules.generate]
+title = "Named generate loops"
+text = "Each lane contains its own register. The loop label stays beside the opening keyword."
+options = ["indent"]
+keywords = ["generate for genvar","loop","named block"]
+related = ["module"]
+
+[topics.declarations]
+title = "Declarations and types"
+intro = "Compare field names down a column, then read the range and the unpacked dimensions along the row."
+
+[topics.declarations.rules.storage]
+title = "Multidimensional signals"
+text = "Each packed dimension has separate columns. Unpacked dimensions stay with the name."
+options = ["declarations.align-semicolons","max-pad"]
+keywords = ["packed unpacked arrays","logic","vertical alignment"]
+related = ["indices","records"]
+
+[topics.declarations.rules.records]
+title = "Nested packet fields"
+text = "The address and data fields live under the request heading. Field names line up across both groups. Each group has its own semicolon column."
+options = ["declarations.align-struct-members","declarations.align-semicolons","regions.alignment"]
+keywords = ["struct packed","comment regions","field names"]
+related = ["views","bridge"]
+limit = "Semicolons align within groups when semicolon alignment is enabled."
+
+[topics.declarations.rules.views]
+title = "Packed union views"
+text = "Read the same 32 bits as a word or as four bytes. A blank line separates the type from the function that uses it."
+options = ["declarations.align-struct-members"]
+keywords = ["union packed","typedef"]
+related = ["records"]
+
+[topics.declarations.rules.parameters]
+title = "Parameters and struct values"
+text = "Compare the trailing commas after parameter values with the commas between the fields of the assignment pattern."
+options = ["declarations.align-parameter-commas","lists.pattern-layout","lists.pattern-alignment","lists.align-pattern-commas"]
+keywords = ["assignment patterns","localparam","parameter","struct values","align trailing commas"]
+related = ["records","concat"]
+symbols = ["'{"]
+
+[topics.interfaces]
+title = "Ports and interfaces"
+intro = "Compare port directions and names. See how comment regions organize related channels."
+
+[topics.interfaces.rules.bridge]
+title = "AXI and APB ports"
+text = "Use nested headings to browse the address and data channels separately. The AXI ports share a name column. The APB group has its own terminator column."
+options = ["regions.alignment","declarations.align-port-commas"]
+keywords = ["explicit comment regions","nested comments","input output inout","folding"]
+related = ["groups","instance"]
+symbols = ["// >"]
+limit = "Explicit headings work in every profile. An enclosing list or branch ends the group."
+
+[topics.interfaces.rules.modports]
+title = "Bus directions in a modport"
+text = "Read each direction from the host side. The two channels have independent comma columns."
+options = ["declarations.align-modport-commas"]
+keywords = ["modport","interface directions","trailing comma"]
+related = ["bridge","records"]
+limit = "Commas inside a single printed line keep normal spacing."
+
+[topics.instances]
+title = "Instances and connections"
+intro = "Compare named ports, expressions and the boundaries of preprocessor branches."
+
+[topics.instances.rules.instance]
+title = "Named connections"
+text = "The first separator selects leading commas in auto mode. Try lowrisc to move eligible commas to the preceding line. Shorthand ports and empty connections keep their meaning."
+options = ["instances.commas","instances.alignment","instances.pad-empty-connections","instances.close-max-pad"]
+keywords = ["align parentheses","leading comma","trailing comma","empty ports","module instantiation"]
+related = ["hookups","macros"]
+symbols = [",."]
+limit = "Comments and preprocessor branches can pin the position of a comma."
+
+[topics.instances.rules.hookups]
+title = "Conditional input values"
+text = "Two connections select a default when a packet is dropped. Compare the question marks, colons and closing parentheses."
+options = ["expressions.inline-ternary-alignment","instances.close-max-pad"]
+keywords = ["conditional connection","ternary operators","align closing parentheses"]
+related = ["mux","instance"]
+
+[topics.instances.rules.macros]
+title = "A macro between channel ports"
+text = "A macro can stand for several connections. Its arguments stay together and the next heading starts a new group."
+options = ["instances.commas","regions.alignment"]
+keywords = ["macro calls","macro ports","comment regions"]
+related = ["directives","instance"]
+limit = "WireLace measures the call as written. It cannot infer connections hidden inside an expansion."
+
+[topics.statements]
+title = "Statements and control flow"
+intro = "Follow assignments through branches, loops and a state machine."
+
+[topics.statements.rules.branches]
+title = "Branch and loop bodies"
+text = "The lowrisc and compact profiles join short statements with their conditions. A line comment can force a break."
+options = ["statements.single-statement","max-pad"]
+keywords = ["align assignment","compound assignment","if else","keep line breaks","for loop"]
+related = ["fsm","decode"]
+symbols = ["+=","|=","&=","="]
+
+[topics.statements.rules.decode]
+title = "Case arms"
+text = "Short assignments can share columns. A block interrupts the run, so the statements in the block align independently."
+options = ["statements.case-alignment","expressions.max-pad"]
+keywords = ["case casez","align colon","default","branch statement"]
+related = ["fsm"]
+limit = "A block or blank line splits a run of case arms."
+
+[topics.statements.rules.fsm]
+title = "State transitions and defaults"
+text = "The default assignments precede the case. Each block contains the actions for one state."
+options = ["statements.single-statement","statements.case-alignment"]
+keywords = ["always_comb","state machine","unique case"]
+related = ["decode","branches"]
+
+[topics.statements.rules.function]
+title = "Functions and loops"
+text = "The loop body nests inside a function. The return statement follows the completed reduction."
+options = ["indent","statements.single-statement"]
+keywords = ["automatic function","for loop","reduction","return"]
+related = ["generate"]
+symbols = ["^="]
+
+[topics.expressions]
+title = "Expressions and lists"
+intro = "Look across adjacent assignments to see which operands change."
+
+[topics.expressions.rules.indices]
+title = "Byte order and lane numbers"
+text = "Follow the byte swap from right to left. A second group shows the transition from lane 9 to lane 10. Symbolic selects keep their original expressions."
+options = ["expressions.align-indices","expressions.max-pad"]
+keywords = ["numeric index alignment","array indices","slices","part select","byte order"]
+related = ["storage","adapter"]
+symbols = ["[7:0]"]
+limit = "A symbolic or based literal, a different array or a different dimension shape ends the group."
+
+[topics.expressions.rules.mux]
+title = "Ternary chains"
+text = "The wirelace profile aligns both operators and puts the final alternative under the selected values if it fits."
+options = ["expressions.ternary-alignment","expressions.inline-ternary-alignment","expressions.max-pad"]
+keywords = ["ternary operator","priority mux","align question marks","conditional assignment"]
+related = ["hookups","decode"]
+symbols = ["?:"]
+
+[topics.expressions.rules.concat]
+title = "Concatenations and replication"
+text = "Choose preserve to keep several entries together on each source row. Replication counts stay next to the repeated group."
+options = ["lists.concat-layout"]
+keywords = ["concatenation","replication","keep line breaks","preserve wrapping"]
+related = ["parameters","expressions"]
+symbols = ["{}"]
+limit = "Preserved rows can still wrap at the width limit."
+
+[topics.expressions.rules.expressions]
+title = "Long expressions"
+text = "The wirelace profile allows 32 spaces of padding for expression columns. The declaration limit remains independent."
+options = ["width","expressions.max-pad"]
+keywords = ["line wrapping","continuation","long expressions","operator placement"]
+related = ["operators","concat"]
+limit = "An expression that no longer fits may wrap further."
+
+[topics.operators]
+title = "Operators and checks"
+intro = "Compare equivalent shapes in adjacent rows and look for the boundaries between groups."
+
+[topics.operators.rules.operators]
+title = "AXI handshakes and interrupt masks"
+text = "Read down each column to compare the three FIFO checks. The interrupt masks form a separate group. In the wake-up logic only the outer OR aligns across the two assignments."
+options = ["expressions.align-operators","expressions.max-pad"]
+keywords = ["binary operators","logical AND","align operands","handshake","bitwise OR"]
+related = ["adapter","assertions"]
+symbols = ["&&","||","&","|"]
+limit = "Adjacent chains need the same operator and operand count. Changing the shape starts another group."
+
+[topics.operators.rules.adapter]
+title = "Bus width checks and RGB byte swap"
+text = "Compare the width checks down the two columns. Follow the three bytes from RGB to BGR, then compare the push and pop conditions at the FIFO. Switch to the input tab to see where each operator started."
+options = ["expressions.align-operators"]
+keywords = ["indexed part select","bit slicing","reduction masks","assert"]
+related = ["indices","operators"]
+symbols = ["+:","-:"]
+
+[topics.operators.rules.assertions]
+title = "Immediate assertions"
+text = "Read the size check and the failure message on the same row. The arguments to the system functions keep their order."
+options = ["expressions.align-operators"]
+keywords = ["immediate assertion","system functions","assert","$bits"]
+related = ["adapter"]
+symbols = ["=="]
+
+[topics.regions]
+title = "Comment regions"
+intro = "Choose explicit headings or let existing indentation define the groups."
+
+[topics.regions.rules.groups]
+title = "Indentation under ordinary comments"
+text = "The preserve profile infers groups even without the file attribute. Deliberate indentation distinguishes a heading from an ordinary comment."
+options = ["regions.infer","regions.alignment"]
+keywords = ["inferred comment regions","wirelace_regions","ordinary comments","indent under comments"]
+related = ["bridge","skip"]
+symbols = ["(* wirelace_regions *)"]
+limit = "The preserve profile infers groups without an attribute. The default requires the file attribute for ordinary headings."
+
+[topics.regions.rules.regions]
+title = "Nested headings under an attribute"
+text = "The file attribute enables inference in the standard configuration. With the attribute present, indent the members of each group. An ordinary unindented comment stays a comment."
+options = ["regions.infer","regions.alignment"]
+keywords = ["nested comment regions","implicit headings","attribute","fold groups"]
+related = ["bridge","groups"]
+limit = "An inferred heading needs a visibly indented body. Explicit headings remain active even with inference disabled."
+
+[topics.source]
+title = "Comments and directives"
+intro = "These examples show what stays attached to the original source."
+
+[topics.source.rules.comments]
+title = "Trailing comments and blank lines"
+text = "The blank line separates the counters from the flags. The two slashes in the string are part of the text."
+options = ["max-pad"]
+keywords = ["trailing comments","blank lines","strings"]
+related = ["groups"]
+symbols = ["//"]
+
+[topics.source.rules.directives]
+title = "Macros and conditional ports"
+text = "The comma before the optional connection stays inside its preprocessor branch. The closing directive stays at the margin."
+options = ["instances.commas"]
+keywords = ["preprocessor directives","ifdef","define","conditional ports"]
+related = ["macros"]
+symbols = ["`ifdef"]
+limit = "Each conditional branch keeps its own separators."
+
+[topics.source.rules.skip]
+title = "Hand-aligned tables"
+text = "Use the skip attribute on the whole assignment to keep a custom truth table intact while formatting surrounding code."
+options = ["indent"]
+keywords = ["disable formatting","preserve a table","skip formatting","wirelace_skip"]
+related = ["groups"]
+symbols = ["(* wirelace_skip *)"]
+limit = "Apply the attribute to a complete syntax item. There is no automatic table detection."
+
+[designs.axi]
+title = "AXI4 write master"
+text = "A single outstanding, single-beat write uses independent address and data handshakes. Trace the pending bits through the response."
+related = ["bridge","module","operators"]
+
+[designs.apb]
+title = "AXI4-Lite to APB read bridge"
+text = "The read path holds the APB address through wait states and retains the AXI response until accepted."
+related = ["bridge","fsm","hookups"]
+
+[designs.regfile]
+title = "Register bank"
+text = "Read and forward one pending write to either read port. Register zero stays hardwired to zero."
+related = ["bridge","mux","operators"]
+
+[designs.fifo]
+title = "Asynchronous FIFO"
+text = "Compare the two clock domains and the synchronized Gray pointers. This layout example assumes coordinated resets and at least four entries. Hardware use requires a separate CDC and timing review."
+related = ["storage","module","concat"]
+
+[designs.interrupts]
+title = "Interrupt controller"
+text = "Compare event masks, set and clear precedence and the priority loop. The lowest enabled pending index wins."
+related = ["branches","function","operators"]
+
+[designs.decoder]
+title = "Instruction decoder"
+text = "An illustrative instruction format packs a four-bit opcode and three register indices into a single word. The default arm rejects unknown opcodes."
+related = ["records","decode","concat"]
+
+[designs.pipeline]
+title = "Elastic pipeline"
+text = "Follow a ready signal upstream and a payload downstream through a generated chain of register stages."
+related = ["generate","storage","operators"]

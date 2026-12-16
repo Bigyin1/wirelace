@@ -1,0 +1,57 @@
+module instruction_decoder (
+ // > Fetch
+ input logic valid_i,
+ input logic [31:0] instr_i,
+ // > Register file
+ output logic [4:0] src_a_o,
+ output logic [4:0] src_b_o,
+ output logic [4:0] dest_o,
+ output logic write_o,
+ // > Execute
+ output logic [2:0] op_o,
+ output logic [31:0] imm_o,
+ output logic illegal_o
+);
+typedef enum logic [2:0] {
+OpAdd,OpSub,OpAnd,OpOr,OpLoad,OpStore
+} operation_t;
+typedef struct packed {
+ // > Decode
+ logic [3:0] opcode;
+ logic [4:0] rd;
+ // > Operands
+ logic [4:0] rs1;
+ logic [4:0] rs2;
+ logic [12:0] imm;
+} instr_t;
+
+instr_t decoded;
+operation_t operation;
+assign decoded=instr_t'(instr_i);
+assign src_a_o=decoded.rs1;
+assign src_b_o=decoded.rs2;
+assign dest_o=decoded.rd;
+assign imm_o={{19{decoded.imm[12]}},decoded.imm};
+assign op_o=operation;
+
+always_comb begin
+operation=OpAdd;
+write_o=valid_i;
+illegal_o=1'b0;
+unique case(decoded.opcode)
+4'h0:operation=OpAdd;
+4'h1:operation=OpSub;
+4'h2:operation=OpAnd;
+4'h3:operation=OpOr;
+4'h8:operation=OpLoad;
+4'h9:begin
+operation=OpStore;
+write_o=1'b0;
+end
+default:begin
+illegal_o=valid_i;
+write_o=1'b0;
+end
+endcase
+end
+endmodule

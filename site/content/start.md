@@ -53,6 +53,18 @@ WireLace looks upwards from the working directory to the Git root.
 Use `--config PATH` to select a file explicitly. Exclusions are relative to
 the configuration directory.
 
+## Editor integration
+
+Run the formatter from the project root and send the buffer on standard
+input. Use the current file path for overrides and exclusions.
+
+```sh
+wirelace --stdin-filename rtl/legacy/bridge.sv -
+```
+
+Use stdout as the replacement text only on success. Keep diagnostics
+on stderr separate. See [settings by path](paths.md).
+
 ## Check a design in CI
 
 ```sh

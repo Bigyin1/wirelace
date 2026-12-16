@@ -1,0 +1,58 @@
+module async_fifo #(
+parameter int Width=16,
+parameter int AddrBits=4
+)(
+ // > Write domain
+ input logic wclk_i,input logic wrst_ni,
+ input logic push_i,input logic [Width-1:0] data_i,output logic full_o,
+ // > Read domain
+ input logic rclk_i,input logic rrst_ni,
+ input logic pop_i,output logic [Width-1:0] data_o,output logic empty_o
+);
+localparam int Depth=1<<AddrBits;
+typedef logic [AddrBits:0] ptr_t;
+// > Memory
+logic [Width-1:0] storage[Depth];
+// > Pointers
+ptr_t wbin,rbin;
+ptr_t wnext,rnext;
+ptr_t wgray,rgray;
+// > Synchronizers
+ptr_t rsync1,rsync2;
+ptr_t wsync1,wsync2;
+
+assign wnext=wbin+ptr_t'(push_i&&!full_o);
+assign rnext=rbin+ptr_t'(pop_i&&!empty_o);
+assign empty_o=rgray==wsync2;
+assign full_o=wgray=={~rsync2[AddrBits:AddrBits-1],rsync2[AddrBits-2:0]};
+assign data_o=storage[rbin[AddrBits-1:0]];
+
+always_ff @(posedge wclk_i or negedge wrst_ni) begin
+if(!wrst_ni)begin
+wbin<='0;
+wgray<='0;
+rsync1<='0;
+rsync2<='0;
+end else begin
+wbin<=wnext;
+wgray<=(wnext>>1)^wnext;
+rsync1<=rgray;
+rsync2<=rsync1;
+if(push_i&&!full_o)storage[wbin[AddrBits-1:0]]<=data_i;
+end
+end
+
+always_ff @(posedge rclk_i or negedge rrst_ni) begin
+if(!rrst_ni)begin
+rbin<='0;
+rgray<='0;
+wsync1<='0;
+wsync2<='0;
+end else begin
+rbin<=rnext;
+rgray<=(rnext>>1)^rnext;
+wsync1<=wgray;
+wsync2<=wsync1;
+end
+end
+endmodule

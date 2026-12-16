@@ -1,0 +1,8 @@
+module wrapper;
+pipeline u_pipe(
+.clk_i(clk),
+.rst_ni(rst_n),
+.payload_i({route_id, destination, source, tag, data}),
+.valid_i(valid)
+);
+endmodule

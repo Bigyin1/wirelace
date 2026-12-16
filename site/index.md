@@ -11,6 +11,11 @@ A Verilog and SystemVerilog formatter in one binary, written in Rust.
 WireLace formats a single module, a directory of RTL or the files in a
 simulator filelist.
 
+[Try WireLace in your browser](playground.md){ .md-button .md-button--primary }
+[All options](options.md){ .md-button }
+
+<!-- finder -->
+
 ```sh
 wirelace rtl/top.sv           # Format one file in place
 wirelace --diff rtl/          # Preview changes across a directory
@@ -24,7 +29,7 @@ files such as generated RTL. When WireLace finds that file, it starts the
 directory walk there.
 
 !!! tip "Compare profiles on the same module"
-    Open the [example gallery](gallery.md) and switch between the input
+    Open the [rule finder](gallery.md) and switch between the input
     and the four [profiles](profiles.md). The site builds
     every example with the formatter and checks it again on a second pass.
 

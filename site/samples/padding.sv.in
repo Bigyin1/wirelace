@@ -1,0 +1,10 @@
+module enables;
+always_comb begin
+  a=valid;
+  very_long_request_enable=ready;
+  b=hold;
+
+  take=ready&&valid;
+  send_next=ready&&pending;
+end
+endmodule

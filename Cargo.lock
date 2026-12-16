@@ -619,3 +619,14 @@ version = "0.2.0"
 dependencies = [
  "wirelace-testing",
 ]
+
+[[package]]
+name = "wirelace-web"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "toml",
+ "wirelace-fmt",
+ "wirelace-parse",
+ "wirelace-syntax",
+]

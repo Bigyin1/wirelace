@@ -1,0 +1,19 @@
+{
+  "name": "wirelace-playground",
+  "private": true,
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "scripts": {
+    "build": "esbuild playground.js --bundle --format=esm --minify --outfile=content/assets/playground.js"
+  },
+  "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "^6.0.0",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

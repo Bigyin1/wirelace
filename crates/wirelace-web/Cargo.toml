@@ -1,0 +1,21 @@
+[package]
+name = "wirelace-web"
+description = "In-browser WireLace formatter for the documentation site"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+wirelace-fmt.workspace = true
+wirelace-parse.workspace = true
+wirelace-syntax.workspace = true
+serde.workspace = true
+toml.workspace = true
