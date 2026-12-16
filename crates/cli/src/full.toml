@@ -39,3 +39,10 @@ concat-layout = "compact"
 pattern-layout = "compact"
 # Column to align in keyed assignment patterns. value | colon | none
 pattern-alignment = "value"
+
+# Optional ordered rules relative to this file. Keep exclude global.
+# Example for wirelace --stdin-filename rtl/legacy/top.sv -
+# [[fmt.overrides]]
+# files = ["rtl/legacy/**", "rtl/bridge.sv"]
+# profile = "preserve"
+# indent = 4

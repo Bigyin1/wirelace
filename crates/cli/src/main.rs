@@ -39,6 +39,7 @@ struct Command {
             "--check",
             "--diff",
             "--config",
+            "--stdin-filename",
             "--jobs",
             "--filelist",
             "--filelist-relative",
@@ -60,6 +61,9 @@ struct Command {
     /// Read settings from this file
     #[usage(long, value_name = "FILE")]
     config: Option<PathBuf>,
+    /// Select path-specific settings for stdin without reading this file
+    #[usage(long, value_name = "FILE")]
+    stdin_filename: Option<PathBuf>,
     /// Worker threads (0 uses all available cores)
     #[usage(short = 'j', long, default = "0", env = "WIRELACE_JOBS")]
     jobs: usize,
@@ -90,17 +94,43 @@ impl Command {
             return Ok(true);
         }
 
-        let config = config::Config::load(self.config.as_deref())?;
+        let mut config = config::Config::load(self.config.as_deref())?;
         if self.sources.stdin()? {
             let input = io::read_to_string(io::stdin().lock())?;
-            let result = self.format(Path::new("<stdin>"), input, &config.options, true)?;
+            let (path, options) = match &self.stdin_filename {
+                Some(path) => {
+                    let absolute = wirelace_text::clean(&std::env::current_dir()?.join(path));
+                    if config.excludes(&absolute) {
+                        if !self.check && !self.diff {
+                            write!(out, "{input}")?;
+                        }
+                        return Ok(true);
+                    }
+                    (path.as_path(), config.options_for(path)?)
+                }
+                None => (Path::new("<stdin>"), config.options),
+            };
+            let result = self.format(path, input, &options, true)?;
             write!(out, "{}", result.output)?;
             return Ok(!result.dirty);
         }
-        let paths = self.sources.collect(&config)?;
-        let process = |path: &PathBuf| {
+        if self.stdin_filename.is_some() {
+            return Err(io::Error::other(
+                "--stdin-filename requires - as the only input",
+            ));
+        }
+        let paths = self
+            .sources
+            .collect(&config)?
+            .into_iter()
+            .map(|path| {
+                let options = config.options_for(&path)?;
+                Ok((path, options))
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        let process = |(path, options): &(PathBuf, Options)| {
             let input = fs::read_to_string(path).map_err(|e| error::io(path, e))?;
-            self.format(path, input, &config.options, false)
+            self.format(path, input, options, false)
         };
         // Preserve the order of file names and patches regardless of thread count.
         let results = if paths.len() <= 1 || self.jobs == 1 {

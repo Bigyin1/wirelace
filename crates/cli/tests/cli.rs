@@ -261,3 +261,173 @@ fn profiles_apply_before_explicit_fields_in_any_order() {
         assert!(run().contains("N = 1,"));
     }
 }
+
+#[test]
+fn path_rules_follow_the_config_and_preserve_explicit_fields() {
+    let dir = Fixture::new("paths");
+    dir.file(
+        "src/custom.toml",
+        r#"
+[fmt]
+profile = "wirelace"
+indent = 3
+exclude = ["rtl/generated"]
+[[fmt.overrides]]
+files = ["rtl", "other/*.v"]
+profile = "compact"
+indent = 4
+align-semicolons = true
+max-pad = 0
+[[fmt.overrides]]
+files = ["rtl/*.sv"]
+indent = 6
+[[fmt.overrides]]
+files = ["rtl/top.sv"]
+profile = "lowrisc"
+max-pad = 10
+"#,
+    );
+    let input = "module m;logic x;logic longer;endmodule";
+    let paths = [
+        "src/rtl/top.sv",
+        "src/rtl/sub/x.sv",
+        "src/rtl/generated/y.sv",
+        "other.sv",
+        "src/other/a.v",
+    ]
+    .map(|p| dir.file(p, input));
+    dir.file("lists/nested.f", "../src/rtl/sub/x.sv\n../src/other/a.v\n");
+    dir.file("top.f", "src/rtl/../rtl/top.sv\nother.sv\n");
+    let run = |j: &str, mode: &str| {
+        driver(&dir)
+            .args([
+                "--config",
+                "src/custom.toml",
+                "-F",
+                "lists/nested.f",
+                "-f",
+                "top.f",
+                "src/rtl",
+                "-j",
+                j,
+                mode,
+            ])
+            .output()
+            .unwrap()
+    };
+    let diff = run("1", "--diff");
+    assert_eq!(diff.status.code(), Some(1), "{diff:?}");
+    assert_eq!(diff.stdout, run("4", "--diff").stdout);
+    assert_eq!(
+        run("4", "--check")
+            .stdout
+            .split(|&b| b == b'\n')
+            .filter(|l| !l.is_empty())
+            .count(),
+        4
+    );
+    for path in &paths {
+        assert_eq!(fs::read_to_string(path).unwrap(), input);
+    }
+    assert!(
+        driver(&dir)
+            .args([
+                "--config",
+                "src/custom.toml",
+                "-F",
+                "lists/nested.f",
+                "-f",
+                "top.f",
+                "src/rtl",
+                "-j",
+                "3"
+            ])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let [top, sub, generated, other, v] = paths.map(|p| fs::read_to_string(p).unwrap());
+    assert!(top.contains("\n      logic x      ;"), "{top}");
+    assert!(sub.contains("\n    logic x;"), "{sub}");
+    assert_eq!(sub, v);
+    assert_eq!(generated, input);
+    assert!(other.contains("\n   logic x      ;"), "{other}");
+    assert!(run("1", "--check").status.success());
+}
+
+#[test]
+fn stdin_filename_selects_settings_without_opening_a_file() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let dir = Fixture::new("stdin-path");
+    dir.file(
+        MANIFEST,
+        "[fmt]\nexclude=['rtl/raw.sv']\n[[fmt.overrides]]\nfiles=['rtl/**']\nindent=4",
+    );
+    let run = |args: &[&str]| {
+        let mut child = driver(&dir)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"module m;logic a;endmodule")
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let output = run(&["--stdin-filename", "rtl/a.sv", "-"]);
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"module m;\n    logic a;\nendmodule\n");
+    assert_eq!(run(&["-"]).stdout, b"module m;\n  logic a;\nendmodule\n");
+    assert_eq!(
+        run(&["--check", "--stdin-filename", "rtl/a.sv", "-"]).stdout,
+        b"rtl/a.sv\n"
+    );
+    assert_eq!(
+        run(&["--stdin-filename", "rtl/raw.sv", "-"]).stdout,
+        b"module m;logic a;endmodule"
+    );
+    assert!(
+        run(&["--stdin-filename", "rtl/raw.sv", "--check", "-"])
+            .status
+            .success()
+    );
+    assert!(!dir.path().join("rtl/a.sv").exists());
+    assert!(
+        !driver(&dir)
+            .args(["--stdin-filename", "rtl/a.sv"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn invalid_unmatched_rules_stop_before_writing() {
+    let dir = Fixture::new("invalid-rules");
+    let path = dir.file(MANIFEST, "");
+    let input = "module m;endmodule";
+    let top = dir.file("m.sv", input);
+    for fields in [
+        "files=[]",
+        "files=['']",
+        "files=['[']",
+        "files=['../file.sv']",
+        "indent=3",
+        "files=['missing']\nprofile='bad'",
+        "files=['rtl/**']\nindent=-1",
+        "files=['unused']\nexclude=[]",
+        "files=['unused']\nunknown=true",
+    ] {
+        fs::write(&path, format!("[[fmt.overrides]]\n{fields}\n")).unwrap();
+        let out = driver(&dir).arg("m.sv").output().unwrap();
+        assert!(!out.status.success(), "{fields}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains(MANIFEST));
+        assert_eq!(fs::read_to_string(&top).unwrap(), input);
+    }
+}
