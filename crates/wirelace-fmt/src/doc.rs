@@ -420,6 +420,16 @@ impl Printer {
                     continue;
                 }
             };
+            // Chains have nested tables for their own breaks. Marks on
+            // a single-line expression belong to its outer row instead.
+            let command = if matches!(doc, Doc::Mark(index) if index.operator()) {
+                Command {
+                    table: self.operator_rows.last().and_then(|row| row.table),
+                    ..command
+                }
+            } else {
+                command
+            };
             match doc {
                 Doc::Text(text) => self.text(text),
                 Doc::Space => self.space(),
@@ -491,26 +501,6 @@ impl Printer {
                         ..command.inner(doc)
                     });
                 }
-                Doc::InlineRow(row) => {
-                    let start = self.cells.len();
-                    let first = self.line
-                        + match self.gap {
-                            Gap::Lines { count, .. } => count,
-                            _ => 0,
-                        };
-                    self.run(vec![command.inner(row)], 0);
-                    if self.line != first
-                        && let Some((table, _)) = command.table
-                    {
-                        // Isolate wrapped rows without disturbing nested tables.
-                        self.tables += 1;
-                        for cell in &mut self.cells[start..] {
-                            if cell.table == table {
-                                cell.table = self.tables;
-                            }
-                        }
-                    }
-                }
                 Doc::BeginOperators => {
                     let line = self.line
                         + match self.gap {
@@ -533,9 +523,25 @@ impl Printer {
                             .for_each(drop);
                     }
                 }
-                Doc::Mark(index) if index.operator() => {
-                    let table = self.operator_rows.last().and_then(|row| row.table);
-                    self.cell(table, *index);
+                Doc::InlineRow(row) => {
+                    let start = self.cells.len();
+                    let first = self.line
+                        + match self.gap {
+                            Gap::Lines { count, .. } => count,
+                            _ => 0,
+                        };
+                    self.run(vec![command.inner(row)], 0);
+                    if self.line != first
+                        && let Some((table, _)) = command.table
+                    {
+                        // Isolate wrapped rows without disturbing nested tables.
+                        self.tables += 1;
+                        for cell in &mut self.cells[start..] {
+                            if cell.table == table {
+                                cell.table = self.tables;
+                            }
+                        }
+                    }
                 }
                 Doc::Mark(index) => self.cell(command.table, *index),
                 Doc::Cell(index) => self.cell(command.table, Column::At(*index)),

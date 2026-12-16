@@ -42,9 +42,9 @@ pub(crate) enum Column {
     Packed(usize),
     /// The column a rule numbered, left to right.
     At(usize),
+    Semicolon,
     Initializer(Operator),
     Binary(Operator),
-    Semicolon,
     PortComma,
     ValueComma,
     ClosingParen,
@@ -423,18 +423,17 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool, operators: bool) -> Vec<
     let mut starts = vec![false; rows.len()];
     let mut row_pads: Vec<Vec<usize>> = rows.iter().map(|row| vec![0; row.len()]).collect();
     for index in indices {
-        let operator = index.operator();
-        if operator && !operators {
-            continue;
-        }
-        let max_pad =
-            if operator || matches!(padding, Padding::Expression) || index == Column::ValueComma {
-                text.expression_pad
-            } else {
-                text.max_pad
-            };
+        let max_pad = if matches!(padding, Padding::Expression) || index == Column::ValueComma {
+            text.expression_pad
+        } else {
+            text.max_pad
+        };
         let dimension = matches!(index, Column::BaseType | Column::Packed(_));
         if (!packed && dimension) || matches!(index, Column::Packed(n) if n % 3 == 2) {
+            continue;
+        }
+        let operator = index.operator();
+        if operator && !operators {
             continue;
         }
         let terminator = matches!(

@@ -109,10 +109,10 @@ pub struct Options {
     pub single_statement: SingleStatement,
     /// Align one-line case items by body or colon.
     pub case_alignment: CaseAlignment,
-    /// Align matching binary operators across adjacent single-line rows.
-    pub align_operators: bool,
     /// Align operators in multiline conditional chains.
     pub ternary_alignment: TernaryAlignment,
+    /// Align matching binary operators across adjacent single-line rows.
+    pub align_operators: bool,
     /// Line breaks in concatenations.
     pub concat_layout: ListLayout,
     /// Line breaks in assignment patterns.

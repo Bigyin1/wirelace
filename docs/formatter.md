@@ -262,9 +262,16 @@ We take the second, and the first only where the second cannot fit.
   Use `expression-max-pad = 0` to disable this padding.
 
   ```systemverilog
-  assign a = aaa  && ccc;
-  assign b = aaaa && ccc;
-  assign c = (aaaa && ccc) || qqqq;
+  assign take_aw = aw_valid && addr_ready && !addr_fifo_full;
+  assign take_w  = w_valid  && data_ready && !data_fifo_full;
+  assign take_b  = b_valid  && resp_ready && !resp_fifo_full;
+
+  assign irq_rx  = rx_pending    & rx_enable;
+  assign irq_tx  = tx_done       & tx_enable;
+  assign irq_err = error_pending & error_enable;
+
+  assign wake_rx = (rx_valid && rx_ready) || timeout;
+  assign wake_tx = (tx_req && tx_grant)   || retry;
   ```
 
 - **Binary expressions keep explicit line breaks** before and after

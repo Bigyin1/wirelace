@@ -1,0 +1,15 @@
+module dma_channels;
+// Accept an AXI beat only while its destination has room.
+assign take_aw = aw_valid && addr_ready && !addr_fifo_full;
+assign take_w = w_valid && data_ready && !data_fifo_full;
+assign take_b = b_valid && resp_ready && !resp_fifo_full;
+
+// This is a separate two-operand group.
+assign irq_rx = rx_pending & rx_enable;
+assign irq_tx = tx_done & tx_enable;
+assign irq_err = error_pending & error_enable;
+
+// Only the outer OR participates. The AND stays inside its operand.
+assign wake_rx = (rx_valid && rx_ready) || timeout;
+assign wake_tx = (tx_req && tx_grant) || retry;
+endmodule

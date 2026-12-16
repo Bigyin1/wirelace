@@ -60,6 +60,8 @@ render_example() {
         'The lowrisc and compact profiles join short statements with their conditions. A line comment can force a break.'
     render_example concat 'Concatenations and replication' \
         'Choose preserve to keep several entries together on each source row. Replication counts stay next to the repeated group.'
+    render_example operators 'AXI handshakes and interrupt masks' \
+        'Read down each column to compare the three FIFO checks. The interrupt masks form a separate group. In the wake-up logic only the outer OR aligns across the two assignments.'
     render_example expressions 'Long expressions' \
         'The wirelace profile allows 32 spaces of padding for expression columns. The declaration limit remains independent.'
     render_example groups 'Indentation under ordinary comments' \
