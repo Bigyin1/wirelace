@@ -344,10 +344,7 @@ impl Writer<'_> {
             .first()
             .and_then(SyntaxElement::as_node)
             .is_some_and(super::stmt::starts_on_new_line);
-        let last = right
-            .as_token()
-            .and_then(SyntaxToken::prev_token)
-            .is_some_and(|it| it.kind() == WHITESPACE && it.text().contains('\n'));
+        let last = right.as_token().is_some_and(starts_line);
         let inner = Doc::Fill(parts.into());
         let inner = if first {
             Doc::indent(Doc::indent(Doc::concat([Doc::ExprLine, inner])))
@@ -356,6 +353,47 @@ impl Writer<'_> {
         };
         let line = if last { Doc::ExprLine } else { Doc::nil() };
         Doc::concat([before, open, inner, line, close])
+    }
+
+    /// Align each comma with the opening brace and the values with the
+    /// first value. Each row may itself contain several packed expressions.
+    pub(super) fn comma_first_concat(&mut self, children: &[SyntaxElement]) -> Doc {
+        let [left, entries @ .., right] = children else {
+            unreachable!()
+        };
+        let vertical = self.options.concat_layout == crate::ListLayout::Vertical;
+        let first = vertical
+            || entries
+                .first()
+                .and_then(SyntaxElement::as_node)
+                .is_some_and(super::stmt::starts_on_new_line);
+        let last = vertical || right.as_token().is_some_and(starts_line);
+        let mut rows = Vec::new();
+        for row in
+            entries.chunk_by(|_, next| !(leading_comma(next) || vertical && next.kind() == COMMA))
+        {
+            let (prefix, items) = match row {
+                [NodeOrToken::Token(comma), rest @ ..] => {
+                    rows.push(Doc::ExprLine);
+                    (self.token(comma), rest)
+                }
+                _ if first => (Doc::ExprLine, row),
+                _ => (Doc::nil(), row),
+            };
+            // Break before a comma at the brace column. Break before the
+            // first value or after a comment two columns further in.
+            let values = Doc::Fill(self.list_parts(items, true, false).into());
+            let body = Doc::concat([prefix, Doc::Space, values]);
+            rows.push(Doc::IndentBy(2, Box::new(body)));
+        }
+        let open = self.element(left);
+        let body = if first {
+            Doc::concat([open, Doc::indent(Doc::indent(Doc::Concat(rows)))])
+        } else {
+            Doc::align(Doc::concat([open, Doc::Concat(rows)]))
+        };
+        let line = if last { Doc::ExprLine } else { Doc::nil() };
+        Doc::concat([body, line, self.element(right)])
     }
 
     fn list_parts(&mut self, entries: &[SyntaxElement], preserve: bool, commas: bool) -> Vec<Doc> {
@@ -385,6 +423,10 @@ impl Writer<'_> {
         }
         parts
     }
+}
+
+pub(super) fn leading_comma(entry: &SyntaxElement) -> bool {
+    entry.kind() == COMMA && entry.as_token().is_some_and(starts_line)
 }
 
 fn bracketed_parts(before: Doc, open: Doc, parts: Vec<Doc>, close: Doc, packed: bool) -> Doc {

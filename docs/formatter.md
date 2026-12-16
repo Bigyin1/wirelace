@@ -387,6 +387,10 @@ align-parameter-commas = false
   `"vertical"` gives each entry its own line in multiline lists.
   Short single-line lists can stay on one line. Nested lists follow
   the policy for their own kind. Selects inside `[]` stay tight.
+  In a concatenation, a comma at the start of a line keeps that line
+  break even in `"compact"` mode. The opening brace and leading commas
+  share a column when the first value follows the brace. The values
+  line up after a single space.
 - `pattern-alignment = "value"` lines up values after keyed fields.
   `"colon"` aligns the colons, and `"none"` leaves a single space
   after each colon.

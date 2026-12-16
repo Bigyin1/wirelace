@@ -48,6 +48,8 @@ pub(crate) enum Doc {
     Flat(Box<Doc>),
     /// Lines broken inside start one level further in.
     Indent(Box<Doc>),
+    /// A fixed number of columns for a prefix, independent of the indent setting.
+    IndentBy(usize, Box<Doc>),
     /// Lines broken inside start at column 0, however far in the rest is.
     Margin(Box<Doc>),
     /// Lines broken inside start at the column its first text does, under
@@ -425,6 +427,10 @@ impl Printer {
                     indent: indent + self.layout.indent,
                     ..command.inner(doc)
                 }),
+                Doc::IndentBy(columns, doc) => stack.push(Command {
+                    indent: indent + columns,
+                    ..command.inner(doc)
+                }),
                 Doc::Margin(doc) => stack.push(Command {
                     indent: 0,
                     region_base: None,
@@ -677,6 +683,7 @@ impl Printer {
                 Doc::Group(inner)
                 | Doc::Prefer(inner, _)
                 | Doc::Indent(inner)
+                | Doc::IndentBy(_, inner)
                 | Doc::Margin(inner)
                 | Doc::Align(inner)
                 | Doc::Table(inner, _, _)
