@@ -24,6 +24,40 @@ The `lowrisc` profile is a starting point for layout. Review the
 [lowRISC guide](https://github.com/lowRISC/style-guides/blob/master/VerilogCodingStyle.md)
 for design and naming rules.
 
+## Settings by path
+
+Use one `[[fmt.overrides]]` table per rule. Write rules after the global
+settings. Relative paths start at the directory containing the selected
+configuration, including when you use `--config`.
+
+```toml
+[fmt]
+profile = "wirelace"
+width = 120
+exclude = ["rtl/generated"]
+
+[[fmt.overrides]]
+files = ["rtl/legacy", "sim/**/*.sv"]
+profile = "preserve"
+
+[[fmt.overrides]]
+files = ["rtl/legacy/bridge.sv"]
+indent = 4
+```
+
+Here the bridge uses the preserve profile, a width of 120 and four spaces
+per indent. A directory name includes its descendants. Use `rtl/*.sv`
+for one level or `rtl/**/*.sv` for all levels. Each matching rule applies
+in order. The last selected profile supplies the defaults. Explicit options
+from the project and matching rules take precedence, with later values
+winning. Keep `exclude` global. Files outside the configuration directory
+use the project settings.
+
+For editor input use `wirelace --stdin-filename rtl/legacy/bridge.sv -`.
+The name is relative to the working directory and need not exist. Config
+discovery still starts at the working directory. Excluded input passes
+through unchanged. Plain `wirelace -` uses global settings.
+
 ## Settings in each profile
 
 These tables come from the same files compiled into the CLI.
