@@ -62,6 +62,8 @@ render_example() {
         'Choose preserve to keep several entries together on each source row. Replication counts stay next to the repeated group.'
     render_example operators 'AXI handshakes and interrupt masks' \
         'Read down each column to compare the three FIFO checks. The interrupt masks form a separate group. In the wake-up logic only the outer OR aligns across the two assignments.'
+    render_example adapter 'Bus width checks and RGB byte swap' \
+        'Compare the width checks down the two columns. Follow the three bytes from RGB to BGR, then compare the push and pop conditions at the FIFO. Switch to the input tab to see where each operator started.'
     render_example expressions 'Long expressions' \
         'The wirelace profile allows 32 spaces of padding for expression columns. The declaration limit remains independent.'
     render_example groups 'Indentation under ordinary comments' \
