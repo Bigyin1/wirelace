@@ -38,6 +38,9 @@ which PULP follows too.
   Indentation alone can make a commented-out statement or a synthesis
   directive look like a heading. Keep such comments level with the code.
   Named connections in instances also support both kinds of headings.
+  A standalone macro invocation counts as one row even if it supplies
+  several ports. Write each call on its own line. If the macro supplies
+  the separator, the formatter leaves it inside the macro.
   Put a heading above the leading comma when using comma-first style.
   Sibling groups share columns across blank lines. Nested groups have
   their own columns, so an AXI channel never pushes an APB channel to

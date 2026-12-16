@@ -677,7 +677,7 @@ fn region_kind(
             Some(kind)
         }
         (ARG_LIST, ARG)
-            if crate::rules::connection_dot(item)
+            if crate::rules::connection_start(item)
                 .is_some_and(|t| !verbatim.contains(offset(&t).start)) =>
         {
             Some(kind)

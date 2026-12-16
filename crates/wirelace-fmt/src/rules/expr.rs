@@ -413,7 +413,7 @@ impl Writer<'_> {
                 let connection = expr.parent().is_some_and(|arg| {
                     arg.kind() == ARG
                         && super::is_connection(&arg)
-                        && super::connection_dot(&arg).is_some()
+                        && super::connection_start(&arg).is_some()
                 });
                 let mut docs = vec![self.element(open)];
                 if let [NodeOrToken::Node(value)] = inner {
