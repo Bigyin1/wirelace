@@ -2,4 +2,9 @@ module mux;
 assign data_o = bypass_i ? in_i :
 has_credit_i ? queued_data :
 '0;
+
+assign compl = aa ? other :
+               (some3 | some4);
+assign some = a ? b : c;
+assign some2 = a ? bb : c;
 endmodule

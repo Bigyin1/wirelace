@@ -109,7 +109,7 @@ pub struct Options {
     pub single_statement: SingleStatement,
     /// Align one-line case items by body or colon.
     pub case_alignment: CaseAlignment,
-    /// Align operators in multiline conditional chains.
+    /// Align ternary operators in chains and adjacent assignments.
     pub ternary_alignment: TernaryAlignment,
     /// Line breaks in concatenations.
     pub concat_layout: ListLayout,

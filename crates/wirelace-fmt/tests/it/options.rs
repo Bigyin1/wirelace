@@ -187,6 +187,103 @@ fn nested_vertical_list_cannot_be_flattened_by_a_call() {
 }
 
 #[test]
+fn adjacent_ternaries_share_columns_and_align_the_wrapped_alternative() {
+    let source = "module m;
+assign compl = aa ? other :
+               (some3 | some4);
+assign some  = a  ? b : c;
+assign some2 = a  ? bb : c;
+endmodule";
+    let options = Options {
+        ternary_alignment: TernaryAlignment::Both,
+        ..Options::default()
+    };
+    assert_eq!(
+        formatted(source, options),
+        "module m;
+  assign compl = aa ? other :
+                      (some3 | some4);
+  assign some  = a  ? b     : c;
+  assign some2 = a  ? bb    : c;
+endmodule\n"
+    );
+    let question = formatted(
+        source,
+        Options {
+            ternary_alignment: TernaryAlignment::Question,
+            ..options
+        },
+    );
+    assert!(question.contains("aa ? other :\n                 (some3 | some4);"));
+    assert!(question.contains("some  = a  ? b : c;"));
+    let plain = formatted(source, Options::default());
+    assert!(plain.contains("some  = a ? b : c;"));
+    assert_eq!(
+        formatted(
+            source,
+            Options {
+                expression_max_pad: Some(0),
+                ..options
+            }
+        ),
+        plain
+    );
+}
+
+#[test]
+fn a_wrapped_alternative_moves_with_both_assignment_and_question_padding() {
+    let source = "module m; always_comb begin
+x = a ? b :
+    c;
+longer = match_i ? wide : d;
+end endmodule";
+    let text = formatted(
+        source,
+        Options {
+            ternary_alignment: TernaryAlignment::Both,
+            ..Options::default()
+        },
+    );
+    assert!(
+        text.contains(
+            "    x      = a       ? b    :
+                       c;
+    longer = match_i ? wide : d;"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn ternary_columns_stop_at_unrelated_rows_and_respect_the_margin() {
+    let source = "module m;
+assign q = a ? b : long_word;
+assign value = a ? another : d;
+
+assign q = en ? a :
+           very_long_alternative;
+assign r = x ? v : z;
+assign t = signal;
+assign s = longer_sel ? data : x;
+// A new group
+assign u = a ? b : c;
+endmodule";
+    let text = formatted(
+        source,
+        Options {
+            width: 36,
+            ternary_alignment: TernaryAlignment::Both,
+            ..Options::default()
+        },
+    );
+    assert!(text.contains("assign q     = a ? b : long_word;"), "{text}");
+    assert!(text.contains("en ? a :\n             very_long_alternative;"));
+    assert!(text.contains("r = x  ? v : z;"));
+    assert!(text.contains("u = a ? b : c;"));
+    assert!(text.lines().all(|line| line.len() <= 36), "{text}");
+}
+
+#[test]
 fn both_ternary_columns_and_the_final_alternative() {
     let source = "module m; assign out= a ? 1 :\nenable ? value :\n0; endmodule";
     let options = Options {
