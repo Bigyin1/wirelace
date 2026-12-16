@@ -1,0 +1,14 @@
+package fabric_pkg;
+typedef struct packed {
+ // > Request
+   // > Address
+ logic [31:0] addr;
+ logic secure;
+   // > Data
+ logic [3:0][7:0] payload;
+ logic [3:0] strobe;
+ // > Response
+ logic error;
+ logic [1:0] status;
+} transfer_t;
+endpackage

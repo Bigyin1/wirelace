@@ -85,7 +85,18 @@ order. Omitting `profile` preserves the usual defaults.
 [fmt]
 profile = "wirelace"
 width = 120
+
+[fmt.instances]
+close-max-pad = 16
+
+[fmt.expressions]
+align-indices = false
 ```
+
+Keep general settings in `[fmt]`. Move any old flat style keys to the
+[corresponding sections](docs/formatter.md#project-options) before running
+WireLace. The CLI reports a suggested replacement for each obsolete key.
+Use the same sections below `[[fmt.overrides]]` for path-specific settings.
 
 Try a profile with `wirelace --config examples/wirelace.toml --diff top.sv`.
 
@@ -108,7 +119,7 @@ With Rust and [uv](https://docs.astral.sh/uv/) installed, run
 `bash scripts/site.sh` to build the Zensical site in `site/build/`.
 Use `bash scripts/site.sh serve` to preview it locally. The script runs each
 sample through the built CLI and checks the result with a second pass.
-Edit `site/samples/`, `site/gallery.md` and `site/profiles.md` for examples
+Edit `site/samples/`, `site/examples.txt` and `site/profiles.md` for examples
 and regenerate after changing the formatter. Pull requests build the site.
 GitHub Actions deploys the site from `main` to GitHub Pages.
 

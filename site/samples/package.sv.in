@@ -1,0 +1,7 @@
+package link_pkg;
+typedef enum logic[1:0]{Idle=2'd0,Send=2'd1,WaitAck=2'd2} state_e;
+endpackage
+module busy(input link_pkg::state_e state_i,output logic busy_o);
+import link_pkg::*;
+assign busy_o=state_i!=Idle;
+endmodule

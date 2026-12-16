@@ -14,6 +14,8 @@ which PULP follows too.
   body of a module, interface or package, a heading can group variables
   or a mix of `parameter`, `localparam` and `typedef` declarations.
   Modules and interfaces also support groups of port declarations.
+  A heading can also group members in a `struct` or `union` and ports
+  inside a `modport`. Each list has its own nesting levels.
   A function or task ends the group. In a header list, put the heading
   after the separating comma, including a leading comma in a preprocessor
   branch. The relative indentation of headings sets the nesting. A heading
@@ -260,11 +262,11 @@ We take the second, and the first only where the second cannot fit.
   name's declaration, which the formatter does not read, says it is a type.
 - **Adjacent one-line expressions** can align their outer logical, bitwise
   and comparison operators. The `wirelace` profile enables
-  `align-operators = true`. The default is `false`. A group requires the same
+  `expressions.align-operators = true`. The default is `false`. A group requires the same
   operator and operand count. The rule covers adjacent assignments, inline conditions,
   case arms, initialized variables, parameters and enum values.
   Line breaks, standalone comments and different expressions separate groups.
-  Use `expression-max-pad = 0` to disable this padding.
+  Use `expressions.max-pad = 0` to disable this padding.
 
   ```systemverilog
   assign take_aw = aw_valid && addr_ready && !addr_fifo_full;
@@ -372,8 +374,11 @@ We take the second, and the first only where the second cannot fit.
 
 ## Project options
 
-All settings below belong in `[fmt]` in `wirelace.toml`. Omit a key to use
-the defaults described above. `wirelace --init` writes the short template.
+Keep `profile`, `width`, `indent`, `max-pad` and `exclude` in `[fmt]`.
+Group other settings by topic. The names below are relative to `[fmt]`.
+For example, set `alignment` in `[fmt.instances]` for `instances.alignment`.
+In an override, use `[fmt.overrides.instances]`. Legacy flat keys are rejected.
+Omit a key to inherit the profile or the default. `wirelace --init` writes the short template.
 `wirelace --init --full` includes the options and their accepted values.
 Both commands leave an existing file untouched.
 
@@ -436,55 +441,74 @@ the profile. All profiles use spaces.
 [fmt]
 profile = "wirelace"
 width = 120
+
+[fmt.declarations]
 align-parameter-commas = false
 ```
 
 ### Declarations, connections and regions
 
-- `instance-commas = "auto"` follows the first significant separator.
+- `declarations.align-struct-members` shares field and packed range columns
+  across sibling headings in a struct or union. Semicolons align inside
+  each group. `declarations.align-modport-commas` aligns trailing commas
+  inside each group of simple modport entries. A list that fits on one line
+  keeps ordinary spaces. Both settings are on by default and in `wirelace`.
+- `instances.close-max-pad` limits extra space before `)` in named connections.
+  Omit the key to keep a shared closing column wherever it fits. Set it
+  to `16` to split widely differing rows or `0` to keep closings tight.
+  The opening column still follows `instances.alignment`.
+- `instances.commas = "auto"` follows the first significant separator.
   Set `"leading"` for `,.port` or `"trailing"` for `.port (value),`.
   These settings apply to named parameter and port connections. A comment,
   standalone separator or conditional directive can pin a comma in place.
-- `instance-alignment = "both"` lines up both parentheses. `"open"` aligns
+- `instances.alignment = "both"` lines up both parentheses. `"open"` aligns
   just the opening parentheses and `"none"` keeps a single space before them.
-  `pad-empty-connections = false` keeps `()` together in `"both"` mode.
-- `align-semicolons` and `align-port-commas` default to `true`.
-  `align-parameter-commas` and `align-pattern-commas` default to `false`.
+  `instances.pad-empty-connections = false` keeps `()` together in `"both"` mode.
+- `declarations.align-semicolons` and `declarations.align-port-commas` default to `true`.
+  `declarations.align-parameter-commas` and `lists.align-pattern-commas` default to `false`.
   Each controls its own punctuation column. The last entry never gains
   a comma. Only commas at the ends of rows are padded, with at least one
   space when the limits permit. A struct type's members end in semicolons.
   Use the pattern settings for struct **values** written as `'{…}`.
-- `infer-regions = "attribute"` follows `(* wirelace_regions *)`. Use
+- `regions.infer = "attribute"` follows `(* wirelace_regions *)`. Use
   `"always"` to recognize existing indentation under ordinary comments
   in every file or `"never"` to ignore it even with the attribute.
   Explicit `// >` headings work in all three modes.
-- `region-alignment = "siblings"` shares columns across headings at the
+- `regions.alignment = "siblings"` shares columns across headings at the
   same level under the same parent. `"local"` measures each group separately.
 
 ### Expressions and control flow
 
-- `expression-max-pad` inherits `max-pad` when omitted. Set it to a larger
+- `expressions.max-pad` inherits `max-pad` when omitted. Set it to a larger
   value, such as `32`, to allow more space for trailing binary operators,
   ternary chains, case rows, pattern fields and trailing parameter or
   pattern commas. Set it to `0` to suppress this padding. The ordinary
   declaration columns, including a parameter's `=`, still use `max-pad`.
   The line width takes precedence over alignment.
-- `single-statement = "preserve"` keeps a break before an unbraced
+- `statements.single-statement = "preserve"` keeps a break before an unbraced
   branch or loop body. `"expand"` puts the statement on the next line.
   `"compact"` puts it beside its header when it fits and comments allow it.
   The formatter never adds or removes `begin` and `end`.
-- `case-alignment = "none"` keeps the colon against its label.
+- `statements.case-alignment = "none"` keeps the colon against its label.
   `"body"` aligns statement starts, while `"colon"` aligns colons as well.
   Adjacent one-line arms can share assignment columns. Blocks, wrapped
   rows, standalone comments and blank lines interrupt an alignment run.
-- `ternary-alignment = "none"` preserves ordinary spacing.
-  `"question"` aligns the `?` operators in multiline chains and across
-  adjacent assignments with a single ternary on the right.
+- `expressions.align-indices` compares adjacent direct references to
+  the same array with the same sequence of dimensions. It right-aligns
+  decimal bounds, e.g. `data[ 7: 0]` under `data[31:24]`. Assignment targets,
+  values and named connections have separate columns. A macro, based
+  literal, computed index, indexed part select or blank line ends a run.
+- `expressions.ternary-alignment` controls multiline chains and defaults to
+  `"none"`. `expressions.inline-ternary-alignment` controls single ternaries
+  in adjacent assignments, simple case arms and named connections. It
+  defaults to `"both"`. As with numeric indices, only `wirelace` and the
+  no-profile configuration enable this by default.
+  `"question"` aligns the `?` operators.
   `"both"` also aligns the `:` operators and places a wrapped alternative
   under the first value when the padding fits. A plain assignment, a
   standalone comment or a blank line ends the group. An explicit break
   just after a question mark keeps its own layout.
-- `concat-layout` and `pattern-layout` default to `"compact"`.
+- `lists.concat-layout` and `lists.pattern-layout` default to `"compact"`.
   `"preserve"` keeps breaks at braces and between entries, including
   rows with several entries. A long row can still wrap further.
   `"vertical"` gives each entry its own line in multiline lists.
@@ -494,12 +518,12 @@ align-parameter-commas = false
   break even in `"compact"` mode. The opening brace and leading commas
   share a column when the first value follows the brace. The values
   line up after a single space.
-- `pattern-alignment = "value"` lines up values after keyed fields.
+- `lists.pattern-alignment = "value"` lines up values after keyed fields.
   `"colon"` aligns the colons, and `"none"` leaves a single space
   after each colon.
 
-For example, enable both trailing comma columns and set `pattern-layout`
-to `"vertical"` and `pattern-alignment` to `"colon"` to get this layout.
+For example, enable both trailing comma columns and set `lists.pattern-layout`
+to `"vertical"` and `lists.pattern-alignment` to `"colon"` to get this layout.
 
 ```systemverilog
 module d #(

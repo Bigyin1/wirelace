@@ -1,6 +1,21 @@
-infer-regions = "always"
-region-alignment = "local"
-instance-commas = "auto"
+[regions]
+infer = "always"
+alignment = "local"
+
+[instances]
+commas = "auto"
+
+[statements]
 single-statement = "preserve"
+
+[lists]
 concat-layout = "preserve"
 pattern-layout = "preserve"
+
+[declarations]
+align-struct-members = false
+align-modport-commas = false
+
+[expressions]
+align-indices = false
+inline-ternary-alignment = "none"

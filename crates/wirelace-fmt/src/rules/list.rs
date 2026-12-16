@@ -501,7 +501,7 @@ pub(crate) fn is_connection(arg: &SyntaxNode) -> bool {
 }
 
 /// Conditional branches between an entry and its list preserve the owner.
-fn list_owner(entry: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxNode> {
+pub(super) fn list_owner(entry: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxNode> {
     entry
         .ancestors()
         .skip(1)

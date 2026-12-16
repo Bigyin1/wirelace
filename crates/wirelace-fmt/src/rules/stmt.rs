@@ -499,7 +499,7 @@ impl Writer<'_> {
         let body = self.body(body);
         let mark = Doc::Mark(Column::CaseLabel);
         let row = match style {
-            crate::CaseAlignment::None if self.options.align_operators => {
+            crate::CaseAlignment::None if self.options.case_expressions() => {
                 Doc::concat([label, colon, body])
             }
             crate::CaseAlignment::None => return Doc::concat([label, colon, body]),

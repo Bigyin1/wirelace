@@ -10,22 +10,36 @@ use crate::align::{Column, Operator, Slice};
 use crate::doc::Doc;
 
 #[derive(Default)]
-pub(super) struct Marks(FxHashMap<usize, Column>);
+pub(super) struct Marks {
+    tokens: FxHashMap<usize, Column>,
+    arrays: FxHashMap<(String, Vec<bool>), u32>,
+}
+
+fn decimal(node: SyntaxNode) -> Option<SyntaxToken> {
+    let mut tokens = significant_child_tokens(&node);
+    let token = tokens.next()?;
+    (node.kind() == LITERAL_EXPR
+        && tokens.next().is_none()
+        && token.kind() == INT_LITERAL
+        && token.text().bytes().all(|b| b.is_ascii_digit()))
+    .then_some(token)
+}
 
 impl Marks {
     pub(super) fn token(&self, at: usize, token: Doc) -> Doc {
-        match self.0.get(&at) {
+        match self.tokens.get(&at) {
             Some(&column) => Doc::concat([Doc::Mark(column), token]),
             None => token,
         }
     }
 
     fn mark(&mut self, token: &SyntaxToken, column: Column) {
-        self.0.insert(token.text_range().start().into(), column);
+        self.tokens
+            .insert(token.text_range().start().into(), column);
     }
 
-    pub(super) fn row(&mut self, node: &SyntaxNode) -> bool {
-        let start = self.0.len();
+    pub(super) fn row(&mut self, node: &SyntaxNode, options: &crate::Options) -> bool {
+        let start = self.tokens.len();
         match node.kind() {
             CONTINUOUS_ASSIGN | EXPR_STMT => {
                 // A loop inside a case arm can put its header and body in the
@@ -42,9 +56,15 @@ impl Marks {
                     && let [lhs, rhs] = &assignment.children().collect::<Vec<_>>()[..]
                     && lhs.kind() != VERBATIM
                 {
-                    self.slice(lhs, Column::TargetSlice);
-                    self.slice(rhs, Column::ValueSlice);
-                    self.expression(rhs, Column::Binary);
+                    if options.align_indices {
+                        self.indices(lhs, Column::TargetIndex);
+                        self.indices(rhs, Column::ValueIndex);
+                    }
+                    if options.align_operators {
+                        self.slice(lhs, Column::TargetSlice);
+                        self.slice(rhs, Column::ValueSlice);
+                        self.expression(rhs, Column::Binary);
+                    }
                 }
             }
             // Only a literal named connection exposes its value. A standalone
@@ -59,9 +79,15 @@ impl Marks {
                     .filter(|n| n.kind() == PAREN_EXPR)
                     .and_then(|n| n.first_child())
                 {
-                    self.expression(&value, Column::Binary);
+                    if options.align_indices {
+                        self.indices(&value, Column::ValueIndex);
+                    }
+                    if options.align_operators {
+                        self.expression(&value, Column::Binary);
+                    }
                 }
             }
+            _ if !options.align_operators => return false,
             IMMEDIATE_ASSERTION => {
                 if let [keyword, condition, otherwise, fail] =
                     super::significant_children(node).as_slice()
@@ -102,7 +128,61 @@ impl Marks {
             }
             _ => return false,
         }
-        self.0.len() > start
+        self.tokens.len() > start
+    }
+
+    // Only direct references such as lanes[3][15:8] qualify. Match the entire
+    // path before emitting any marks, so a symbolic dimension breaks the run.
+    fn indices(&mut self, value: &SyntaxNode, column: fn(u16, u32) -> Column) {
+        if value.kind() != INDEX_EXPR {
+            return;
+        }
+        let mut current = value.clone();
+        let mut dimensions = Vec::new();
+        while current.kind() == INDEX_EXPR {
+            let mut children = current.children();
+            let Some(base) = children.next() else { return };
+            let Some(first) = children.next().and_then(decimal) else {
+                return;
+            };
+            let second = match children.next() {
+                Some(bound) if significant_child_tokens(&current).any(|t| t.kind() == COLON) => {
+                    let Some(last) = decimal(bound) else { return };
+                    Some(last)
+                }
+                Some(_) => return,
+                None => None,
+            };
+            if children.next().is_some() {
+                return;
+            }
+            dimensions.push((first, second));
+            current = base;
+        }
+        let Some(name) = significant_child_tokens(&current)
+            .next()
+            .filter(|t| current.kind() == NAME_REF && t.kind() == IDENT)
+        else {
+            return;
+        };
+        let shape = dimensions
+            .iter()
+            .map(|(_, b)| b.is_some())
+            .collect::<Vec<_>>();
+        let next = self.arrays.len() as u32;
+        let id = *self
+            .arrays
+            .entry((name.text().to_owned(), shape))
+            .or_insert(next);
+        for (i, (a, b)) in dimensions.into_iter().rev().enumerate() {
+            let Ok(slot) = u16::try_from(i * 2) else {
+                break;
+            };
+            self.mark(&a, column(slot, id));
+            if let Some(b) = b {
+                self.mark(&b, column(slot + 1, id));
+            }
+        }
     }
 
     // Accept a single part-select, also as the sole index in lut[data[i +: N]].

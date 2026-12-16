@@ -236,7 +236,11 @@ impl Writer<'_> {
         if arms.is_empty() {
             return self.verbatim(expr);
         }
-        let style = self.options.ternary_alignment;
+        let style = if arms.len() == 1 {
+            self.options.inline_ternary_alignment
+        } else {
+            self.options.ternary_alignment
+        };
         let align = !self.tight
             && style != crate::TernaryAlignment::None
             && self.options.expression_pad() != 0
@@ -257,11 +261,17 @@ impl Writer<'_> {
         if align
             && arms.len() == 1
             && expr.parent().is_some_and(|node| {
-                node.kind() == ASSIGNMENT
-                    && node.prev_sibling().is_none()
-                    && node
-                        .parent()
-                        .is_some_and(|owner| matches!(owner.kind(), CONTINUOUS_ASSIGN | EXPR_STMT))
+                (node.kind() == PAREN_EXPR
+                    && node.parent().is_some_and(|arg| {
+                        arg.kind() == ARG
+                            && super::is_connection(&arg)
+                            && super::connection_start(&arg).is_some_and(|t| t.kind() == DOT)
+                    }))
+                    || node.kind() == ASSIGNMENT
+                        && node.prev_sibling().is_none()
+                        && node.parent().is_some_and(|owner| {
+                            matches!(owner.kind(), CONTINUOUS_ASSIGN | EXPR_STMT)
+                        })
             })
         {
             return self.assignment_ternary(&arms[0], &last, separator);
@@ -324,7 +334,7 @@ impl Writer<'_> {
         use crate::align::Column;
 
         let (condition, question, value, colon) = arm;
-        let both = self.options.ternary_alignment == crate::TernaryAlignment::Both;
+        let both = self.options.inline_ternary_alignment == crate::TernaryAlignment::Both;
         let condition = self.node(condition);
         let question = self.token(question);
         let tail = Doc::concat([

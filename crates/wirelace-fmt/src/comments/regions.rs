@@ -518,7 +518,7 @@ impl Comments {
             // A type and the parameters defining or using it share a section.
             let kind = match entry.region_kind {
                 Some(TYPEDEF | PARAM_DECL) => Some(PARAM_DECL),
-                Some(kind @ (PORT | PORT_DECL | VAR_DECL | ARG)) => Some(kind),
+                Some(kind @ (PORT | PORT_DECL | VAR_DECL | STRUCT_MEMBER | ARG)) => Some(kind),
                 _ => None,
             };
             // A blank before a heading is allowed. A blank after the last
@@ -617,7 +617,7 @@ fn section_owner(scope: &SyntaxNode) -> Option<SyntaxNode> {
         .ancestors()
         .find(|node| !matches!(node.kind(), CONDITIONAL_BRANCH | CONDITIONAL_REGION))?;
     match owner.kind() {
-        MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL => Some(owner),
+        MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL | STRUCT_TYPE | UNION_TYPE => Some(owner),
         ARG_LIST
             if owner
                 .parent()
@@ -626,9 +626,9 @@ fn section_owner(scope: &SyntaxNode) -> Option<SyntaxNode> {
             Some(owner)
         }
         PORT_LIST | PARAM_PORT_LIST
-            if owner
-                .parent()
-                .is_some_and(|node| matches!(node.kind(), MODULE_DECL | INTERFACE_DECL)) =>
+            if owner.parent().is_some_and(|node| {
+                matches!(node.kind(), MODULE_DECL | INTERFACE_DECL | MODPORT)
+            }) =>
         {
             Some(owner)
         }
@@ -681,7 +681,8 @@ fn region_kind(
         {
             Some(kind)
         }
-        (PORT_LIST, PORT)
+        (STRUCT_TYPE | UNION_TYPE, STRUCT_MEMBER)
+        | (PORT_LIST, PORT)
         | (PARAM_PORT_LIST, PARAM_DECL)
         | (MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL, VAR_DECL | PARAM_DECL | TYPEDEF)
         | (MODULE_DECL | INTERFACE_DECL, CONTINUOUS_ASSIGN | PROCEDURAL_BLOCK | MACRO_CALL) => {

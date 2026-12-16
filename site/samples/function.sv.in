@@ -1,0 +1,10 @@
+package parity_pkg;
+function automatic logic parity(input logic[31:0] word);
+logic result;
+result=1'b0;
+for(int bit_idx=0;bit_idx<32;bit_idx++)begin
+result^=word[bit_idx];
+end
+return result;
+endfunction
+endpackage

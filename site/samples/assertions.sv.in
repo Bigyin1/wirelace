@@ -1,0 +1,7 @@
+module widths;
+initial begin
+assert($bits(req.addr)==AddrWidth)else $error("address width");
+assert($bits(req.write_data)==DataWidth)else $error("data width");
+assert($bits(req.mask)==DataWidth/8)else $error("mask width");
+end
+endmodule

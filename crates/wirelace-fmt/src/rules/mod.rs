@@ -150,10 +150,10 @@ impl Writer<'_> {
     }
 
     fn mark_operators(&mut self, node: &SyntaxNode) -> bool {
-        self.options.align_operators
+        (self.options.align_operators || self.options.align_indices)
             && self.options.expression_pad() != 0
             && !self.tight
-            && self.operators.row(node)
+            && self.operators.row(node, &self.options)
     }
 
     fn layout_node(&mut self, node: &SyntaxNode) -> Doc {
@@ -305,7 +305,7 @@ impl Writer<'_> {
     fn token_text(&self, token: &SyntaxToken) -> Doc {
         let at = usize::from(token.text_range().start());
         let doc = Doc::token(token.text());
-        let doc = if self.options.align_operators {
+        let doc = if self.options.align_operators || self.options.align_indices {
             self.operators.token(at, doc)
         } else {
             doc

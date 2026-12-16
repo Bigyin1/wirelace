@@ -24,47 +24,47 @@ files such as generated RTL. When WireLace finds that file, it starts the
 directory walk there.
 
 !!! tip "Compare profiles on the same module"
-    Open the [example gallery](gallery.md) and switch between the input,
-    the default layout and the four [profiles](profiles.md). The site builds
+    Open the [example gallery](gallery.md) and switch between the input
+    and the four [profiles](profiles.md). The site builds
     every example with the formatter and checks it again on a second pass.
 
 ## Core capabilities
 
 **Declarations and instances**
 
-- [Comment regions](gallery.md#axi-and-apb-ports) group related ports and
+- [Comment regions](examples/interfaces.md#axi-and-apb-ports) group related ports and
   signals. A heading for the AXI bus can contain a heading for each channel,
   so an editor with indentation folding can collapse either one.
-- [Signal declarations](gallery.md#multidimensional-signals) line up on
+- [Signal declarations](examples/declarations.md#multidimensional-signals) line up on
   their names even when a group mixes scalars and multidimensional arrays.
-- [Named connections](gallery.md#named-connections) align on the parentheses.
+- [Named connections](examples/instances.md#named-connections) align on the parentheses.
   WireLace accepts both leading and trailing commas.
 
 <!-- storage -->
 
 **Statements and expressions**
 
-- [Assignments](gallery.md#branch-and-loop-bodies) can share an operator
+- [Assignments](examples/statements.md#branch-and-loop-bodies) can share an operator
   column across adjacent `if` statements and `else if` arms.
-- [Case items](gallery.md#case-arms), [ternary chains](gallery.md#ternary-chains)
-  and [struct values](gallery.md#parameters-and-struct-values) have separate
+- [Case items](examples/statements.md#case-arms), [ternary chains](examples/expressions.md#ternary-chains)
+  and [struct values](examples/declarations.md#parameters-and-struct-values) have separate
   alignment settings.
-- [Concatenations](gallery.md#concatenations-and-replication) can keep the
+- [Concatenations](examples/expressions.md#concatenations-and-replication) can keep the
   rows you wrote, including several entries on one line.
 
 ## How it works
 
 WireLace parses each source file on its own. It lays out both sides of
-an `` `ifdef `` and leaves [macro calls](gallery.md#macros-and-conditional-ports)
+an `` `ifdef `` and leaves [macro calls](examples/source.md#macros-and-conditional-ports)
 where they appear. You can format a module without its include paths, macro
 definitions or the modules it instantiates.
 
 Before writing, WireLace checks that formatting preserves the preprocessor
 tokens. If the check fails, it leaves that file alone. Use
-`(* wirelace_skip *)` to keep a [hand-aligned table](gallery.md#hand-aligned-tables)
+`(* wirelace_skip *)` to keep a [hand-aligned table](examples/source.md#hand-aligned-tables)
 as you wrote it.
 
-The [reference](reference.md) follows the main branch. Run `wirelace --style`
+The [formatting rules](style.md) follow the main branch. Run `wirelace --style`
 for the rules in your installed version.
 
 [Get started](start.md){ .md-button .md-button--primary }

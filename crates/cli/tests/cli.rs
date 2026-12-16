@@ -183,7 +183,7 @@ fn full_template_is_opt_in_and_cannot_overwrite_a_file() {
     let file = dir.path().join(MANIFEST);
     let config = fs::read_to_string(&file).unwrap();
     assert!(config.contains("ternary-alignment = \"none\""));
-    assert!(config.contains("# expression-max-pad"));
+    assert!(config.contains("# max-pad = 32"));
     assert!(
         !driver(&dir)
             .args(["--full", "--init"])
@@ -201,20 +201,20 @@ fn full_template_is_opt_in_and_cannot_overwrite_a_file() {
 fn typed_options_apply_and_bad_settings_leave_inputs_alone() {
     let dir = Fixture::new("formatting-options");
     let file = dir.file("m.sv", "module m; assign x={a,\nb}; endmodule");
-    let manifest = dir.file(MANIFEST, "[fmt]\nconcat-layout='preserve'\n");
+    let manifest = dir.file(MANIFEST, "[fmt]\nlists.concat-layout='preserve'\n");
     assert!(driver(&dir).arg("m.sv").output().unwrap().status.success());
     let before = fs::read_to_string(&file).unwrap();
     assert!(before.contains("{a,\n"));
     for entry in [
-        "instance-commas='left'",
-        "align-pattern-commas=1",
-        "expression-max-pad=-1",
+        "instances.commas='left'",
+        "lists.align-pattern-commas=1",
+        "expressions.max-pad=-1",
         "case_alignment='body'",
         "infer-regions=true",
         "profile='unlisted'",
         "profile=0",
         "profile='compact'\nunknown-option=true",
-        "profile='wirelace'\ninstance-commas='left'",
+        "profile='wirelace'\ninstances.commas='left'",
     ] {
         fs::write(&manifest, format!("[fmt]\n{entry}\n")).unwrap();
         let result = driver(&dir).arg("m.sv").output().unwrap();
@@ -236,14 +236,14 @@ fn profiles_apply_before_explicit_fields_in_any_order() {
     assert!(run().contains("{a,\n"));
     fs::write(
         &manifest,
-        "[fmt]\nconcat-layout='compact'\nprofile='preserve'\n",
+        "[fmt]\nlists.concat-layout='compact'\nprofile='preserve'\n",
     )
     .unwrap();
     assert!(run().contains("{a, b}"));
     fs::write(&file, "module m; logic a; logic data; endmodule").unwrap();
     fs::write(
         &manifest,
-        "[fmt]\nprofile='lowrisc'\nalign-semicolons=true\n",
+        "[fmt]\nprofile='lowrisc'\ndeclarations.align-semicolons=true\n",
     )
     .unwrap();
     assert!(run().contains("logic a    ;"));
@@ -256,7 +256,10 @@ fn profiles_apply_before_explicit_fields_in_any_order() {
     .unwrap();
     fs::write(&manifest, "[fmt]\nprofile='wirelace'\n").unwrap();
     assert!(run().contains("N = 1  ,"));
-    for key in ["align-parameter-commas=false", "expression-max-pad=0"] {
+    for key in [
+        "declarations.align-parameter-commas=false",
+        "expressions.max-pad=0",
+    ] {
         fs::write(&manifest, format!("[fmt]\nprofile='wirelace'\n{key}\n")).unwrap();
         assert!(run().contains("N = 1,"));
     }
@@ -276,7 +279,7 @@ exclude = ["rtl/generated"]
 files = ["rtl", "other/*.v"]
 profile = "compact"
 indent = 4
-align-semicolons = true
+declarations.align-semicolons = true
 max-pad = 0
 [[fmt.overrides]]
 files = ["rtl/*.sv"]

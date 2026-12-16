@@ -21,3 +21,26 @@
 .md-typeset .tabbed-labels { font-family: var(--md-code-font-family, monospace) }
 .md-typeset .tabbed-block pre { margin: 0 }
 .md-typeset .tabbed-block pre > code { padding: 1rem; line-height: 1.65 }
+
+/* Scope the input color to RTL examples. The profile tables share the tab UI. */
+.md-typeset .wl-example .tabbed-labels > label:first-child {
+  color: var(--md-primary-fg-color);
+  background: color-mix(in srgb, var(--md-primary-fg-color) 12%, transparent);
+  font-weight: 700;
+}
+.md-typeset .wl-example input:first-child:checked ~ .tabbed-labels > label:first-child {
+  background: var(--md-primary-fg-color);
+  color: var(--md-default-bg-color);
+}
+
+@media (max-width: 32rem) {
+  .md-typeset .wl-example .tabbed-labels > label {
+    font-size: .6rem;
+    flex-grow: 1;
+    text-align: center;
+  }
+  .md-typeset .wl-example .tabbed-labels:not(.tabbed-labels--linked) > label,
+  .md-typeset .wl-example .tabbed-labels--linked > label > a {
+    padding-inline: .33rem;
+  }
+}

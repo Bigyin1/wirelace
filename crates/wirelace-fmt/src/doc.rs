@@ -142,6 +142,10 @@ impl Doc {
         Doc::Table(Box::new(doc), Padding::Expression, 1)
     }
 
+    pub(crate) fn record_table(doc: Doc) -> Doc {
+        Doc::Table(Box::new(doc), Padding::Record, 1)
+    }
+
     pub(crate) fn declaration_table(doc: Doc) -> Doc {
         Doc::Table(Box::new(doc), Padding::Declaration, 1)
     }
@@ -237,6 +241,7 @@ pub(crate) struct Layout {
     pub indent: usize,
     pub max_pad: usize,
     pub expression_pad: usize,
+    pub close_pad: Option<usize>,
     pub region_alignment: crate::RegionAlignment,
     /// What ends a line the printer breaks. A line break inside a token is
     /// the token's own, and written as it was.
@@ -820,7 +825,7 @@ impl Printer {
         // A wrapped declaration moves with its first name. Padding its
         // continuation again can overrun the margin or split a comment run.
         if self.anchor.is_some()
-            && matches!(padding, Padding::Declaration)
+            && matches!(padding, Padding::Declaration | Padding::Record)
             && matches!(index, Column::Semicolon | Column::Comment)
         {
             return;
@@ -1071,6 +1076,7 @@ mod tests {
                 indent: 2,
                 max_pad: 12,
                 expression_pad: 12,
+                close_pad: None,
                 region_alignment: crate::RegionAlignment::Siblings,
                 newline: "\n",
             },
