@@ -47,7 +47,13 @@ impl Marks {
                     self.expression(rhs, Column::Binary);
                 }
             }
-            ARG if super::is_connection(node) && super::connection_dot(node).is_some() => {
+            // Only a literal named connection exposes its value. A standalone
+            // macro may supply several ports, or no ports at all.
+            ARG if super::is_connection(node)
+                && significant_child_tokens(node)
+                    .next()
+                    .is_some_and(|t| t.kind() == DOT) =>
+            {
                 if let Some(value) = node
                     .last_child()
                     .filter(|n| n.kind() == PAREN_EXPR)

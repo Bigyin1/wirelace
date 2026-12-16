@@ -2,6 +2,8 @@
 use wirelace_fmt::{CaseAlignment, Options, format};
 use wirelace_parse::SyntaxTree;
 
+mod macros;
+
 fn options() -> Options {
     Options {
         align_operators: true,
