@@ -6,7 +6,7 @@ use wirelace_syntax::{
     SyntaxKind, SyntaxKind::*, SyntaxNode, SyntaxToken, significant_child_tokens,
 };
 
-use crate::align::{Column, Operator};
+use crate::align::{Column, Operator, Slice};
 use crate::doc::Doc;
 
 #[derive(Default)]
@@ -28,11 +28,46 @@ impl Marks {
         let start = self.0.len();
         match node.kind() {
             CONTINUOUS_ASSIGN | EXPR_STMT => {
+                // A loop inside a case arm can put its header and body in the
+                // same row. Its header already owns the declaration columns.
+                if node.parent().is_some_and(|n| {
+                    matches!(
+                        n.kind(),
+                        FOR_STMT | FOREACH_STMT | WHILE_STMT | REPEAT_STMT | FOREVER_STMT
+                    )
+                }) {
+                    return false;
+                }
                 if let Some(assignment) = only(node, ASSIGNMENT)
                     && let [lhs, rhs] = &assignment.children().collect::<Vec<_>>()[..]
                     && lhs.kind() != VERBATIM
                 {
+                    self.slice(lhs, Column::TargetSlice);
+                    self.slice(rhs, Column::ValueSlice);
                     self.expression(rhs, Column::Binary);
+                }
+            }
+            ARG if super::is_connection(node) && super::connection_dot(node).is_some() => {
+                if let Some(value) = node
+                    .last_child()
+                    .filter(|n| n.kind() == PAREN_EXPR)
+                    .and_then(|n| n.first_child())
+                {
+                    self.expression(&value, Column::Binary);
+                }
+            }
+            IMMEDIATE_ASSERTION => {
+                if let [keyword, condition, otherwise, fail] =
+                    super::significant_children(node).as_slice()
+                    && keyword.kind() == ASSERT_KW
+                    && condition.kind() == PAREN_EXPR
+                    && let Some(otherwise) = otherwise.as_token()
+                    && otherwise.kind() == ELSE_KW
+                    && fail.kind() == EXPR_STMT
+                    && let Some(expr) = condition.as_node().and_then(|n| n.first_child())
+                    && let Some(shape) = self.expression(&expr, Column::Condition)
+                {
+                    self.mark(otherwise, Column::AssertionElse(shape));
                 }
             }
             VAR_DECL | PARAM_DECL => {
@@ -64,15 +99,70 @@ impl Marks {
         self.0.len() > start
     }
 
+    // Accept a single part-select, also as the sole index in lut[data[i +: N]].
+    // In particular, do not search through arithmetic, calls or concatenations.
+    fn slice(&mut self, value: &SyntaxNode, column: fn(Slice) -> Column) {
+        if value.kind() != INDEX_EXPR {
+            return;
+        }
+        let mut children = value.children().skip(1);
+        let index = children
+            .next()
+            .filter(|n| n.kind() == INDEX_EXPR && children.next().is_none());
+        let lookup = index.is_some();
+        let select = index.as_ref().unwrap_or(value);
+        if let Some(token) =
+            significant_child_tokens(select).find(|t| matches!(t.kind(), PLUS_COLON | MINUS_COLON))
+        {
+            let dimensions = std::iter::successors(Some(select.clone()), SyntaxNode::first_child)
+                .take_while(|n| n.kind() == INDEX_EXPR)
+                .count();
+            if let Ok(dimensions) = u16::try_from(dimensions) {
+                self.mark(
+                    &token,
+                    column(Slice {
+                        kind: token.kind(),
+                        dimensions,
+                        lookup,
+                    }),
+                );
+            }
+        }
+    }
+
     fn expression(
         &mut self,
         value: &SyntaxNode,
         column: fn(Operator) -> Column,
     ) -> Option<Operator> {
+        // A single, identical wrapper is part of the column key.
+        let (value, wrapper) = match value.kind() {
+            PAREN_EXPR => (value.first_child()?, Some(PAREN_EXPR)),
+            UNARY_EXPR => {
+                let op = significant_child_tokens(value).next()?.kind();
+                if !matches!(
+                    op,
+                    BANG | TILDE
+                        | PIPE
+                        | AMP
+                        | CARET
+                        | TILDE_AMP
+                        | TILDE_PIPE
+                        | TILDE_CARET
+                        | CARET_TILDE
+                ) {
+                    return None;
+                }
+                let paren = value.first_child().filter(|n| n.kind() == PAREN_EXPR)?;
+                (paren.first_child()?, Some(op))
+            }
+            BIN_EXPR => (value.clone(), None),
+            _ => return None,
+        };
         if value.kind() != BIN_EXPR {
             return None;
         }
-        let kind = super::expr::operator(value)?;
+        let kind = super::expr::operator(&value)?;
         if !matches!(
             kind,
             AMP_AMP
@@ -94,7 +184,7 @@ impl Marks {
         // The parser associates these operators to the left. Never walk into
         // a nested operand, a call, or the inside of a part-select.
         let mut tokens = Vec::new();
-        let mut expr = value.clone();
+        let mut expr = value;
         loop {
             let (left, token, _) = super::expr::link(&expr);
             tokens.push(token);
@@ -105,6 +195,7 @@ impl Marks {
         }
         let shape = Operator {
             kind,
+            wrapper,
             count: u16::try_from(tokens.len()).ok()?,
             position: 0,
         };

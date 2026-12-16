@@ -23,14 +23,24 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Operator {
     pub kind: wirelace_syntax::SyntaxKind,
+    pub wrapper: Option<wirelace_syntax::SyntaxKind>,
     pub count: u16,
     pub position: u16,
+}
+
+/// Distinguish array dimensions and a direct select from a lookup index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Slice {
+    pub kind: wirelace_syntax::SyntaxKind,
+    pub dimensions: u16,
+    pub lookup: bool,
 }
 
 /// A column of a table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Column {
     Condition(Operator),
+    AssertionElse(Operator),
     /// End of an inline `if`, `else if` or `else` header.
     IfHeader,
     CaseLabel,
@@ -40,11 +50,13 @@ pub(crate) enum Column {
     BaseType,
     /// Three marks per dimension: after '[', after ':', before ']'.
     Packed(usize),
+    TargetSlice(Slice),
     /// The column a rule numbered, left to right.
     At(usize),
     Semicolon,
     Initializer(Operator),
     Binary(Operator),
+    ValueSlice(Slice),
     PortComma,
     ValueComma,
     ClosingParen,
@@ -56,7 +68,12 @@ impl Column {
     pub(crate) fn operator(self) -> bool {
         matches!(
             self,
-            Self::Condition(_) | Self::Initializer(_) | Self::Binary(_)
+            Self::Condition(_)
+                | Self::AssertionElse(_)
+                | Self::Initializer(_)
+                | Self::Binary(_)
+                | Self::TargetSlice(_)
+                | Self::ValueSlice(_)
         )
     }
 }

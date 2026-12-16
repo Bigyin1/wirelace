@@ -305,6 +305,13 @@ impl Writer<'_> {
             let of = match element {
                 NodeOrToken::Node(item) if skipped(item) => None,
                 NodeOrToken::Node(item)
+                    if item.kind() == IMMEDIATE_ASSERTION
+                        && self.options.align_operators
+                        && self.options.expression_pad() != 0 =>
+                {
+                    Some(Run::Of(IMMEDIATE_ASSERTION))
+                }
+                NodeOrToken::Node(item)
                     if item.kind() == CASE_ITEM
                         && (self.options.case_alignment != crate::CaseAlignment::None
                             || (self.options.align_operators

@@ -256,8 +256,8 @@ We take the second, and the first only where the second cannot fit.
 - **Adjacent one-line expressions** can align their outer logical, bitwise
   and comparison operators. The `wirelace` profile enables
   `align-operators = true`. The default is `false`. A group requires the same
-  operator and operand count. Only adjacent assignments, inline conditions,
-  case arms, initialized variables, parameters and enum values participate.
+  operator and operand count. The rule covers adjacent assignments, inline conditions,
+  case arms, initialized variables, parameters and enum values.
   Line breaks, standalone comments and different expressions separate groups.
   Use `expression-max-pad = 0` to disable this padding.
 
@@ -273,6 +273,50 @@ We take the second, and the first only where the second cannot fit.
   assign wake_rx = (rx_valid && rx_ready) || timeout;
   assign wake_tx = (tx_req && tx_grant)   || retry;
   ```
+
+- **Bus width checks and byte lanes** use the same setting. A simple
+  immediate `assert` with a one-line failure action aligns both the comparison
+  and `else`. In a byte swap the offset on the left grows as the offset on
+  the right shrinks. Each side gets its own column.
+
+  ```systemverilog
+  initial begin
+    assert (AxiDataWidth == 8 * StrbWidth) else $fatal(1, "Invalid strobe count");
+    assert (OutWidth     == AxiDataWidth)  else $fatal(1, "Width mismatch");
+    assert (IdWidth      == ReqIdWidth)    else $fatal(1, "ID mismatch");
+  end
+
+  assign pixel_o[0  +: 8] = rgb_i[16 +: 8];
+  assign pixel_o[8  +: 8] = rgb_i[8  +: 8];
+  assign pixel_o[16 +: 8] = rgb_i[0  +: 8];
+  ```
+
+  A select needs the same direction (`+:` or `-:`) and dimension. A select
+  inside a lookup such as `lut[data[i +: 4]]` gets its own group. Ranges
+  with a plain colon keep their usual spacing.
+
+- **Matching wrappers and named connections** can expose one expression
+  for alignment. In these interrupt requests the reduction OR applies to
+  the entire mask. Changing one wrapper to `&(...)` starts a new group.
+
+  ```systemverilog
+  assign irq_rx  = |(rx_pending & rx_mask);
+  assign irq_tx  = |(tx_done    & tx_mask);
+  assign irq_dma = |(dma_errors & dma_mask);
+
+  stream_fifo u_fifo (
+    .clk_i  (clk_i                 ),
+    .rst_ni (rst_ni                ),
+    .push_i (in_valid  && in_ready ),
+    .pop_i  (out_valid && out_ready),
+    .data_i (pixel_o               ),
+    .data_o (pixel_q               )
+  );
+  ```
+
+  The FIFO handshakes share a column inside the port connections. An empty
+  or implicit connection interrupts the group. The formatter leaves
+  operators inside function arguments and deeper parentheses alone.
 
 - **Binary expressions keep explicit line breaks** before and after
   operators. New breaks follow the first explicit break in the chain.
