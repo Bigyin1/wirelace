@@ -186,7 +186,9 @@ fn config_template() -> String {
         max_pad,
         ..
     } = Options::default();
-    format!("[fmt]\nwidth = {width}\nindent = {indent}\nmax-pad = {max_pad}\nexclude = []\n")
+    format!(
+        "[fmt]\n# profile = \"wirelace\"\nwidth = {width}\nindent = {indent}\n# max-pad = {max_pad}\nexclude = []\n"
+    )
 }
 
 const FULL_CONFIG: &str = include_str!("full.toml");

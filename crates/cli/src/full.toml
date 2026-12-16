@@ -1,4 +1,7 @@
 [fmt]
+# Optional base: wirelace | lowrisc | preserve | compact
+# Keep only the settings you want to override when using a profile.
+# profile = "wirelace"
 width = 100
 indent = 2
 max-pad = 12

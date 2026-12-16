@@ -16,11 +16,48 @@ struct Manifest {
 }
 
 #[derive(Default, Deserialize)]
-#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+#[serde(default)]
 struct Settings {
-    #[serde(flatten)]
-    options: Options,
+    profile: Option<Profile>,
     exclude: Vec<String>,
+    #[serde(flatten)]
+    overrides: toml::Table,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Profile {
+    Wirelace,
+    Lowrisc,
+    Preserve,
+    Compact,
+}
+
+impl Profile {
+    fn settings(self) -> &'static str {
+        match self {
+            Self::Wirelace => include_str!("profiles/wirelace.toml"),
+            Self::Lowrisc => include_str!("profiles/lowrisc.toml"),
+            Self::Preserve => include_str!("profiles/preserve.toml"),
+            Self::Compact => include_str!("profiles/compact.toml"),
+        }
+    }
+}
+
+impl Settings {
+    fn resolve(self) -> Result<(Options, Vec<String>), toml::de::Error> {
+        // Merge before deserializing Options so explicit false, zero and
+        // values equal to the formatter defaults override the profile too.
+        let fields = match self.profile {
+            None => self.overrides,
+            Some(profile) => {
+                let mut fields: toml::Table = toml::from_str(profile.settings())?;
+                fields.extend(self.overrides);
+                fields
+            }
+        };
+        Ok((fields.try_into()?, self.exclude))
+    }
 }
 
 pub struct Config {
@@ -42,9 +79,12 @@ impl Config {
             let text = fs::read_to_string(path).map_err(|e| error::io(path, e))?;
             let config: Manifest =
                 toml::from_str(&text).map_err(|e| error::io(path, io::Error::other(e)))?;
-            let fmt = config.fmt;
-            options = fmt.options;
-            for pattern in fmt.exclude {
+            let (resolved, exclusions) = config
+                .fmt
+                .resolve()
+                .map_err(|e| error::io(path, io::Error::other(e)))?;
+            options = resolved;
+            for pattern in exclusions {
                 let glob = GlobBuilder::new(&pattern)
                     .literal_separator(true)
                     .build()
@@ -91,8 +131,9 @@ mod tests {
     fn both_templates_use_formatter_defaults() {
         for template in [crate::config_template(), crate::FULL_CONFIG.to_owned()] {
             let config: Manifest = toml::from_str(&template).unwrap();
-            assert_eq!(config.fmt.options, Options::default());
-            assert!(config.fmt.exclude.is_empty());
+            let (options, exclude) = config.fmt.resolve().unwrap();
+            assert_eq!(options, Options::default());
+            assert!(exclude.is_empty());
         }
     }
 }

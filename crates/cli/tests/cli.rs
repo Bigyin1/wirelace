@@ -211,11 +211,53 @@ fn typed_options_apply_and_bad_settings_leave_inputs_alone() {
         "expression-max-pad=-1",
         "case_alignment='body'",
         "infer-regions=true",
-        "profile='lowrisc'",
+        "profile='unlisted'",
+        "profile=0",
+        "profile='compact'\nunknown-option=true",
+        "profile='wirelace'\ninstance-commas='left'",
     ] {
         fs::write(&manifest, format!("[fmt]\n{entry}\n")).unwrap();
         let result = driver(&dir).arg("m.sv").output().unwrap();
         assert!(!result.status.success(), "{entry}");
         assert_eq!(fs::read_to_string(&file).unwrap(), before);
+    }
+}
+
+#[test]
+fn profiles_apply_before_explicit_fields_in_any_order() {
+    let dir = Fixture::new("profiles");
+    let file = dir.file("m.sv", "module m; assign x={a,\nb}; endmodule");
+    let manifest = dir.file(MANIFEST, "[fmt]\nprofile='preserve'\n");
+    let run = || {
+        let output = driver(&dir).arg("m.sv").output().unwrap();
+        assert!(output.status.success(), "{:?}", output.stderr);
+        fs::read_to_string(&file).unwrap()
+    };
+    assert!(run().contains("{a,\n"));
+    fs::write(
+        &manifest,
+        "[fmt]\nconcat-layout='compact'\nprofile='preserve'\n",
+    )
+    .unwrap();
+    assert!(run().contains("{a, b}"));
+    fs::write(&file, "module m; logic a; logic data; endmodule").unwrap();
+    fs::write(
+        &manifest,
+        "[fmt]\nprofile='lowrisc'\nalign-semicolons=true\n",
+    )
+    .unwrap();
+    assert!(run().contains("logic a    ;"));
+    fs::write(&manifest, "[fmt]\nprofile='compact'\n").unwrap();
+    assert!(run().contains("logic a;"));
+    fs::write(
+        &file,
+        "module m #(parameter int N=1,parameter int M=42,parameter int L=2)(); endmodule",
+    )
+    .unwrap();
+    fs::write(&manifest, "[fmt]\nprofile='wirelace'\n").unwrap();
+    assert!(run().contains("N = 1  ,"));
+    for key in ["align-parameter-commas=false", "expression-max-pad=0"] {
+        fs::write(&manifest, format!("[fmt]\nprofile='wirelace'\n{key}\n")).unwrap();
+        assert!(run().contains("N = 1,"));
     }
 }

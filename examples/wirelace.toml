@@ -1,9 +1,2 @@
-# WireLace defaults with additional alignment for RTL tables.
 [fmt]
-expression-max-pad = 32
-align-parameter-commas = true
-align-pattern-commas = true
-pattern-layout = "vertical"
-pattern-alignment = "colon"
-case-alignment = "body"
-ternary-alignment = "both"
+profile = "wirelace"

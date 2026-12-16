@@ -307,6 +307,34 @@ the defaults described above. `wirelace --init` writes the short template.
 `wirelace --init --full` includes the options and their accepted values.
 Both commands leave an existing file untouched.
 
+### Profiles
+
+Choose a base in `[fmt]` with `profile = "wirelace"`, then set only the keys
+you want to change. Explicit keys override the profile in any order, even
+when a value is `false` or `0`. Omitting `profile` keeps the standard defaults.
+If you start with `--init --full`, remove settings that should come from
+the profile. All profiles use spaces.
+
+- `wirelace` aligns trailing parameter and pattern commas, case bodies and
+  both ternary operators. Multiline patterns use one entry per line and
+  aligned colons. Expression columns allow up to 32 spaces of padding.
+- `lowrisc` uses trailing instance commas, aligns opening parentheses and
+  omits extra padding before port commas and signal semicolons. It prefers
+  compact single statements and recognizes only explicit regions. Review
+  naming and design rules separately against the lowRISC guide.
+- `preserve` infers regions from indentation, measures groups separately
+  and keeps breaks in concatenations and assignment patterns.
+- `compact` sets `max-pad = 0`, uses trailing instance commas, disables
+  alignment of connection parentheses and pattern fields, and prefers
+  compact single statements. Explicit regions still work.
+
+```toml
+[fmt]
+profile = "wirelace"
+width = 120
+align-parameter-commas = false
+```
+
 ### Declarations, connections and regions
 
 - `instance-commas = "auto"` follows the first significant separator.

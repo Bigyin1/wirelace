@@ -73,7 +73,7 @@ pub enum PatternAlignment {
 
 /// What a project may set about the layout [`crate::format()`] writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(default, rename_all = "kebab-case")]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Options {
     /// The columns a line may take.
     pub width: usize,
