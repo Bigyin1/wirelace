@@ -155,7 +155,7 @@ impl Writer<'_> {
             CLOCKING_DECL | CONFIG_DECL => self.scope(node, Self::clocking_header),
             CLOCKING_ITEM | CONFIG_RULE => self.spaced(&significant_children(node)),
             MODPORT_METHOD => self.modport_method(node),
-            SPECIFY_BLOCK | UDP_TABLE => self.keyword_block(node),
+            GENERATE_REGION | SPECIFY_BLOCK | UDP_TABLE => self.keyword_block(node),
             UDP_ENTRY => self.udp_entry(node),
             UDP_EDGE => self.unspaced(&significant_children(node)),
             SPECIFY_PATH => self.specify_path(node),
