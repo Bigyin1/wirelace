@@ -22,7 +22,7 @@ mod preproc;
 mod stmt;
 
 pub(crate) use items::{has_attribute, macro_declarator, skipped};
-pub(crate) use list::{comma_first, connection_dot, is_connection, prefixed_arg};
+pub(crate) use list::{comma_first, connection_start, is_connection, prefixed_arg};
 pub(crate) use stmt::is_empty_stmt;
 
 /// The document for the file `root` holds, and the nodes no rule laid out.
@@ -244,7 +244,9 @@ impl Writer<'_> {
                     .parent()
                     .is_some_and(|parent| matches!(parent.kind(), INSTANCE | INSTANTIATION)) =>
             {
-                let named = node.children().any(|arg| connection_dot(&arg).is_some());
+                let named = node
+                    .children()
+                    .any(|arg| connection_start(&arg).is_some_and(|t| t.kind() == DOT));
                 // The guide requires connections aligned, however far one
                 // sticks out.
                 Doc::strict_table(self.list(node, named))

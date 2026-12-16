@@ -187,9 +187,11 @@ impl Writer<'_> {
             .iter()
             .filter(|it| it.kind() == ARG)
             .filter_map(SyntaxElement::as_node)
-            .find(|arg| super::connection_dot(arg).is_some())
+            .find(|arg| super::connection_start(arg).is_some())
             && super::is_connection(arg)
             && let Some(scope) = arg.parent()
+            // Keep compact positional lists such as u(`WIDTH, data) inline.
+            && (matches!(line, Doc::HardLine) || scope.text().contains_char('\n'))
         {
             let leading = match self.options.instance_commas {
                 crate::InstanceCommas::Auto => super::comma_first(&scope),

@@ -237,7 +237,9 @@ pub(crate) enum Scope {
     /// so that the entries after it with neither a keyword nor a type are
     /// type parameters too.
     Parameters { types: bool },
-    /// The arguments of a call, or an instance's connections or overrides;
+    /// An instance's port connections, where a macro can supply a separator.
+    Connections,
+    /// The arguments of a call, or an instance's parameter overrides;
     /// `values` for overrides, a parameter's values, which may be
     /// `min:typ:max`.
     Arguments { values: bool },
@@ -615,6 +617,7 @@ pub(crate) fn any<T: Tokens>(parser: &mut Parser<T>) {
         Scope::Ports { .. }
         | Scope::Modport { .. }
         | Scope::Parameters { .. }
+        | Scope::Connections
         | Scope::Arguments { .. } => item::element(parser),
         Scope::CaseItems { generate, patterns } => stmt::case_item(parser, generate, patterns),
         Scope::Coverage => coverage::item(parser),

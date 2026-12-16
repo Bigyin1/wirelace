@@ -81,6 +81,9 @@ pub(crate) trait Tokens {
     /// Returns `true` if the token `ahead` touches the preceding token without intervening trivia.
     fn adjacent(&self, ahead: usize) -> bool;
 
+    /// Whether whitespace before this token contains a newline.
+    fn line_break_before(&self, ahead: usize) -> bool;
+
     /// Seeks the cursor to a previously recorded position.
     fn seek(&mut self, to: Position);
 
@@ -355,6 +358,16 @@ impl Tokens for Raw<'_> {
         self.at = to.0;
     }
 
+    fn line_break_before(&self, ahead: usize) -> bool {
+        let at = self.at as usize + ahead;
+        let Some(&after) = self.grammar.get(at) else {
+            return false;
+        };
+        let before = at.checked_sub(1).map_or(0, |i| self.grammar[i] + 1);
+        (before..after)
+            .any(|i| self.input.kind(i) == WHITESPACE && self.input.text(i).contains('\n'))
+    }
+
     fn macro_call(&self) -> Option<u32> {
         self.shapes.calls.get(&self.at).copied()
     }
@@ -420,7 +433,9 @@ impl<'a> Expanded<'a> {
         let at = *self.grammar.get(self.at as usize + ahead)?;
         self.pieces.get(at as usize)
     }
+}
 
+impl Tokens for Expanded<'_> {
     /// Whether a line ends between grammar token `ahead` and the one before
     /// it: whitespace holds a newline. A block comment that spans lines ends
     /// none, as the preprocessor reads lines.
@@ -436,9 +451,7 @@ impl<'a> Expanded<'a> {
             _ => false,
         }
     }
-}
 
-impl Tokens for Expanded<'_> {
     fn enveloped(&self, from: Position, to: Option<Position>) -> bool {
         let len = self.pieces.len();
         let piece = |at: Position| (self.grammar.get(at.0 as usize)).map_or(len, |&at| at as usize);

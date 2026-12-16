@@ -270,6 +270,94 @@ fn forced_leading_reserves_a_space_even_after_a_pinned_separator() {
 }
 
 #[test]
+fn inferred_axi_macro_and_named_channels_share_a_column() {
+    let source = "module m; bridge u(
+    // axi4 R
+        `AXI4_R_ICN_MACRO(,perif_,)
+    // axi4 AW
+        ,.awid_i (awid)
+        ,.awvalid_i(valid)
+); endmodule";
+    let text = formatted(
+        source,
+        Options {
+            infer_regions: InferRegions::Always,
+            ..Options::default()
+        },
+    );
+    assert!(text.contains(
+        "    // axi4 R\n       `AXI4_R_ICN_MACRO(, perif_, )\n    // axi4 AW\n      ,.awid_i"
+    ));
+    assert!(text.contains("\n      ,.awvalid_i"));
+}
+
+#[test]
+fn moving_a_leading_comma_keeps_the_blank_that_ends_a_region() {
+    let source = "module m; bridge u(
+    // > Clock
+    .clk(clk)
+
+    ,`AXI_PORTS(bus)
+); endmodule";
+    let text = formatted(
+        source,
+        Options {
+            instance_commas: InstanceCommas::Trailing,
+            ..Options::default()
+        },
+    );
+    assert!(text.contains("      .clk (clk),\n\n    `AXI_PORTS(bus)"));
+}
+
+#[test]
+fn macro_connections_follow_comma_and_region_settings() {
+    let source = "module m; child u(
+ // AXI
+   `AW(a,b),
+   `W,
+   .ready_i(ready),
+ .done(done)
+); endmodule";
+    let options = Options {
+        infer_regions: InferRegions::Always,
+        instance_commas: InstanceCommas::Leading,
+        ..Options::default()
+    };
+    let leading = formatted(source, options);
+    assert!(leading.contains("// AXI\n       `AW(a, b)\n      ,`W\n      ,.ready_i"));
+    assert!(leading.contains("\n    ,.done"));
+    let trailing = formatted(
+        &leading,
+        Options {
+            instance_commas: InstanceCommas::Trailing,
+            ..options
+        },
+    );
+    assert!(trailing.contains("// AXI\n      `AW(a, b),\n      `W,\n      .ready_i"));
+    assert!(trailing.contains("\n    .done"));
+    assert!(formatted(source, Options::default()).contains("// AXI\n    `AW"));
+}
+
+#[test]
+fn macros_inside_expressions_are_not_connection_rows() {
+    let source = "module m;
+child u(`WIDTH, data);
+child v(
+ // > Expressions
+ `BUS
+   .valid,
+ `INDEX[0],
+ `BASE + 1
+);
+assign q = f(`A, `B);
+endmodule";
+    let text = formatted(source, Options::default());
+    assert!(text.contains("child u (`WIDTH, data);"));
+    assert!(text.contains("// > Expressions\n    `BUS.valid,\n    `INDEX[0],\n    `BASE + 1"));
+    assert!(text.contains("f(`A, `B)"));
+}
+
+#[test]
 fn sibling_connection_groups_can_have_local_columns() {
     let source = "module m; child u(
  // > Clock

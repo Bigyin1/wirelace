@@ -58,7 +58,7 @@ impl Writer<'_> {
                     let following = entries.get(i + 1).and_then(SyntaxElement::as_node);
                     let can_move = following.is_some_and(|arg| {
                         arg.kind() == ARG
-                            && connection_dot(arg).is_some()
+                            && connection_start(arg).is_some()
                             && first_significant(arg).is_some_and(|start| {
                                 let gap = &self.source[usize::from(comma.text_range().end())
                                     ..usize::from(start.text_range().start())];
@@ -80,6 +80,11 @@ impl Writer<'_> {
                             rows.push(Doc::HardLine);
                         }
                         rows.push(self.token(comma));
+                        // A blank before a leading comma can end a marked
+                        // region. Keep it with the row when the comma moves.
+                        if starts && can_move {
+                            rows.push(blank_line_before(comma));
+                        }
                     }
                 }
                 NodeOrToken::Node(arg) if arg.kind() == ARG => {
@@ -432,12 +437,20 @@ pub(super) fn is_header_port(port: &SyntaxNode) -> bool {
     list_owner(port, PORT_LIST).is_some_and(|it| matches!(it.kind(), MODULE_DECL | INTERFACE_DECL))
 }
 
-/// The dot of a named argument follows any attributes on the connection.
-pub(crate) fn connection_dot(arg: &SyntaxNode) -> Option<SyntaxToken> {
-    arg.children_with_tokens()
-        .find(|it| !it.kind().is_trivia() && it.kind() != ATTRIBUTES)
-        .filter(|it| it.kind() == DOT)?
-        .into_token()
+/// A standalone macro can supply one or several connections. Only a bare
+/// macro reference counts, never a select, call or expression using one.
+pub(crate) fn connection_start(arg: &SyntaxNode) -> Option<SyntaxToken> {
+    let first = arg
+        .children_with_tokens()
+        .find(|it| !it.kind().is_trivia() && it.kind() != ATTRIBUTES)?;
+    match first.kind() {
+        DOT => first.into_token(),
+        NAME_REF => {
+            let call = first.as_node()?.first_child()?;
+            (call.kind() == MACRO_CALL).then(|| first_significant(&call))?
+        }
+        _ => None,
+    }
 }
 
 /// Whether `arg` connects a port or a parameter of an instance.
@@ -499,5 +512,5 @@ pub(crate) fn prefixed_arg(comma: &SyntaxToken) -> Option<SyntaxNode> {
         || (before.kind() == WHITESPACE
             && !before.text().contains('\n')
             && before.prev_token().as_ref() == Some(comma));
-    (adjacent && connection_dot(&arg).is_some() && is_connection(&arg)).then_some(arg)
+    (adjacent && connection_start(&arg).is_some() && is_connection(&arg)).then_some(arg)
 }
