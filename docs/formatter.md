@@ -10,15 +10,17 @@ which PULP follows too.
 
 - **Explicit comment regions always work.** Each adds one indentation level.
   A standalone `// > Heading` before a declaration groups
-  sibling ports or parameters in a module or interface header, or port,
-  signal, or parameter declarations in its body. In a package, headings group
-  parameters, variables or `typedef` declarations. A function or task ends
-  the group. In a header list, put the heading
+  sibling ports or parameters in a module or interface header. In the
+  body of a module, interface or package, a heading can group variables
+  or a mix of `parameter`, `localparam` and `typedef` declarations.
+  Modules and interfaces also support groups of port declarations.
+  A function or task ends the group. In a header list, put the heading
   after the separating comma, including a leading comma in a preprocessor
   branch. The relative indentation of headings sets the nesting. A heading
   at or left of an open heading ends its region. A change of declaration
-  kind, a branch boundary, the end of the enclosing construct, or a blank
-  line before an item without a heading also ends a marked region.
+  kind also ends a marked region, with parameters and types counting as
+  one kind. A branch boundary, the end of the enclosing construct or a
+  blank line before an item without a heading also ends the region.
 - **To infer regions from indentation**, put `(* wirelace_regions *)`
   on the first module or on a package or interface that opens the file.
   The attribute applies to the whole file, including later modules.
