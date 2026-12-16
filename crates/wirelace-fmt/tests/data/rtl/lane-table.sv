@@ -1,6 +1,6 @@
 // Format descriptors and lane permutations. The manual map stays intact.
 package precision;
-typedef struct packed {logic [4:0] exponent;logic [5:0] fraction;} encoding_t;
+typedef logic [1:0][7:0] encoding_t;
 localparam encoding_t Formats[3]='{
 '{5,10}, // narrow
 '{8,23}, // standard
