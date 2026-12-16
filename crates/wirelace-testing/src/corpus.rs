@@ -42,6 +42,21 @@ pub fn files() -> Option<Vec<PathBuf>> {
     Some(files)
 }
 
+/// Include the layout stress cases without changing the grammar benchmark.
+pub fn formatter_files() -> Option<Vec<PathBuf>> {
+    let extra = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../corpus-rtl");
+    let mut paths = files().unwrap_or_default();
+    if extra.is_dir() {
+        let rtl = listed(&extra, SYSTEMVERILOG);
+        assert!(!rtl.is_empty(), "corpus-rtl/ contains no SV sources");
+        eprintln!("{} additional RTL files", rtl.len());
+        paths.extend(rtl);
+    } else {
+        eprintln!("skipping additional RTL: run scripts/fetch-corpus.sh");
+    }
+    (!paths.is_empty()).then_some(paths)
+}
+
 /// The files under `dir` with one of `extensions`, sorted, but none a tool
 /// keeps its own copies in, such as `.git` or `.bender`, nor through a link
 /// into one.
