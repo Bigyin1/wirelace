@@ -200,9 +200,9 @@ intro = "Look across adjacent assignments to see which operands change."
 
 [topics.expressions.rules.indices]
 title = "Byte order and lane numbers"
-text = "Follow the byte swap from right to left. A second group shows the transition from lane 9 to lane 10. Symbolic selects keep their original expressions."
+text = "Read the instruction fields down the initializer column, then follow the byte swap from right to left. The lane numbers cross from 9 to 10. Symbolic selects keep their original expressions."
 options = ["expressions.align-indices","expressions.max-pad"]
-keywords = ["numeric index alignment","array indices","slices","part select","byte order"]
+keywords = ["numeric index alignment","array indices","slices","part select","byte order","field path","initializer"]
 related = ["storage","adapter"]
 symbols = ["[7:0]"]
 limit = "A symbolic or based literal, a different array or a different dimension shape ends the group."
@@ -217,9 +217,9 @@ symbols = ["?:"]
 
 [topics.expressions.rules.concat]
 title = "Concatenations and replication"
-text = "Choose preserve to keep several entries together on each source row. Replication counts stay next to the repeated group."
+text = "Choose preserve to keep several entries together on each source row. The interrupt vector keeps its leading commas in every profile. Compare the first value with the ones below it."
 options = ["lists.concat-layout"]
-keywords = ["concatenation","replication","keep line breaks","preserve wrapping"]
+keywords = ["concatenation","replication","leading commas","comma-first","keep line breaks","preserve wrapping"]
 related = ["parameters","expressions"]
 symbols = ["{}"]
 limit = "Preserved rows can still wrap at the width limit."
@@ -244,6 +244,15 @@ keywords = ["binary operators","logical AND","align operands","handshake","bitwi
 related = ["adapter","assertions"]
 symbols = ["&&","||","&","|"]
 limit = "Adjacent chains need the same operator and operand count. Changing the shape starts another group."
+
+[topics.operators.rules.offsets]
+title = "Register offsets and FIFO counters"
+text = "Follow each register offset back to the preceding register. Compare the read and write counters below. The final calculation has two operations and stays outside the group."
+options = ["expressions.align-operators","expressions.max-pad"]
+keywords = ["arithmetic","register map","localparam","counter","shift"]
+related = ["operators","indices"]
+symbols = ["+","-","*","<<",">>"]
+limit = "Only a single matching operator between names, dotted fields or integer literals aligns in adjacent parameters or assignments."
 
 [topics.operators.rules.adapter]
 title = "Bus width checks and RGB byte swap"

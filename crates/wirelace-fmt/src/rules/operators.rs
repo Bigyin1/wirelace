@@ -4,6 +4,7 @@
 use rustc_hash::FxHashMap;
 use wirelace_syntax::{
     SyntaxKind, SyntaxKind::*, SyntaxNode, SyntaxToken, significant_child_tokens,
+    significant_tokens,
 };
 
 use crate::align::{Column, Operator, Slice};
@@ -23,6 +24,41 @@ fn decimal(node: SyntaxNode) -> Option<SyntaxToken> {
         && token.kind() == INT_LITERAL
         && token.text().bytes().all(|b| b.is_ascii_digit()))
     .then_some(token)
+}
+
+// Normalize spaces around dots. Indexing inside the path, scoped names,
+// calls and macro expansions cannot be identified by their final field.
+fn path(node: &SyntaxNode) -> Option<String> {
+    if !matches!(node.kind(), NAME_REF | FIELD_EXPR) {
+        return None;
+    }
+    let mut tokens = significant_tokens(node);
+    let mut name = tokens
+        .next()
+        .filter(|t| t.kind() == IDENT)?
+        .text()
+        .to_owned();
+    while let Some(dot) = tokens.next() {
+        if dot.kind() != DOT {
+            return None;
+        }
+        name.push('.');
+        name.push_str(tokens.next().filter(|t| t.kind() == IDENT)?.text());
+    }
+    Some(name)
+}
+
+fn simple_operand(node: &SyntaxNode) -> bool {
+    match node.kind() {
+        NAME_REF | FIELD_EXPR => path(node).is_some(),
+        LITERAL_EXPR => significant_child_tokens(node).next().is_some_and(|t| {
+            matches!(
+                t.kind(),
+                INT_LITERAL | BASED_LITERAL | UNBASED_UNSIZED_LITERAL
+            )
+        }),
+        _ => false,
+    }
 }
 
 impl Marks {
@@ -63,7 +99,7 @@ impl Marks {
                     if options.align_operators {
                         self.slice(lhs, Column::TargetSlice);
                         self.slice(rhs, Column::ValueSlice);
-                        self.expression(rhs, Column::Binary);
+                        self.expression(rhs, Column::Binary, true);
                     }
                 }
             }
@@ -83,7 +119,28 @@ impl Marks {
                         self.indices(&value, Column::ValueIndex);
                     }
                     if options.align_operators {
-                        self.expression(&value, Column::Binary);
+                        self.expression(&value, Column::Binary, false);
+                    }
+                }
+            }
+            VAR_DECL | PARAM_DECL => {
+                if let Some(decl) = only(node, DECLARATOR)
+                    && let Some(eq) = significant_child_tokens(&decl).find(|t| t.kind() == EQ)
+                    && let Some(value) = decl.last_child()
+                    && value.text_range().start() >= eq.text_range().end()
+                {
+                    if options.align_indices
+                        && let Some(id) = self.indices(&value, Column::ValueIndex)
+                        && node.kind() == VAR_DECL
+                    {
+                        self.mark(&eq, Column::IndexInitializer(id));
+                    }
+                    if options.align_operators
+                        && let Some(shape) =
+                            self.expression(&value, Column::Binary, node.kind() == PARAM_DECL)
+                        && node.kind() == VAR_DECL
+                    {
+                        self.mark(&eq, Column::Initializer(shape));
                     }
                 }
             }
@@ -97,33 +154,19 @@ impl Marks {
                     && otherwise.kind() == ELSE_KW
                     && fail.kind() == EXPR_STMT
                     && let Some(expr) = condition.as_node().and_then(|n| n.first_child())
-                    && let Some(shape) = self.expression(&expr, Column::Condition)
+                    && let Some(shape) = self.expression(&expr, Column::Condition, false)
                 {
                     self.mark(otherwise, Column::AssertionElse(shape));
                 }
             }
-            VAR_DECL | PARAM_DECL => {
-                if let Some(decl) = only(node, DECLARATOR)
-                    && let Some(eq) = significant_child_tokens(&decl).find(|t| t.kind() == EQ)
-                    && let Some(value) = decl.last_child()
-                    && value.text_range().start() >= eq.text_range().end()
-                {
-                    let shape = self.expression(&value, Column::Binary);
-                    if node.kind() == VAR_DECL
-                        && let Some(shape) = shape
-                    {
-                        self.mark(&eq, Column::Initializer(shape));
-                    }
-                }
-            }
             ENUM_VARIANT => {
                 if let Some(value) = node.last_child() {
-                    self.expression(&value, Column::Binary);
+                    self.expression(&value, Column::Binary, false);
                 }
             }
             PAREN_EXPR => {
                 if let Some(condition) = node.first_child() {
-                    self.expression(&condition, Column::Condition);
+                    self.expression(&condition, Column::Condition, false);
                 }
             }
             _ => return false,
@@ -133,47 +176,36 @@ impl Marks {
 
     // Only direct references such as lanes[3][15:8] qualify. Match the entire
     // path before emitting any marks, so a symbolic dimension breaks the run.
-    fn indices(&mut self, value: &SyntaxNode, column: fn(u16, u32) -> Column) {
+    fn indices(&mut self, value: &SyntaxNode, column: fn(u16, u32) -> Column) -> Option<u32> {
         if value.kind() != INDEX_EXPR {
-            return;
+            return None;
         }
         let mut current = value.clone();
         let mut dimensions = Vec::new();
         while current.kind() == INDEX_EXPR {
             let mut children = current.children();
-            let Some(base) = children.next() else { return };
-            let Some(first) = children.next().and_then(decimal) else {
-                return;
-            };
+            let base = children.next()?;
+            let first = decimal(children.next()?)?;
             let second = match children.next() {
                 Some(bound) if significant_child_tokens(&current).any(|t| t.kind() == COLON) => {
-                    let Some(last) = decimal(bound) else { return };
-                    Some(last)
+                    Some(decimal(bound)?)
                 }
-                Some(_) => return,
+                Some(_) => return None,
                 None => None,
             };
             if children.next().is_some() {
-                return;
+                return None;
             }
             dimensions.push((first, second));
             current = base;
         }
-        let Some(name) = significant_child_tokens(&current)
-            .next()
-            .filter(|t| current.kind() == NAME_REF && t.kind() == IDENT)
-        else {
-            return;
-        };
+        let name = path(&current)?;
         let shape = dimensions
             .iter()
             .map(|(_, b)| b.is_some())
             .collect::<Vec<_>>();
         let next = self.arrays.len() as u32;
-        let id = *self
-            .arrays
-            .entry((name.text().to_owned(), shape))
-            .or_insert(next);
+        let id = *self.arrays.entry((name, shape)).or_insert(next);
         for (i, (a, b)) in dimensions.into_iter().rev().enumerate() {
             let Ok(slot) = u16::try_from(i * 2) else {
                 break;
@@ -183,6 +215,7 @@ impl Marks {
                 self.mark(&b, column(slot + 1, id));
             }
         }
+        Some(id)
     }
 
     // Accept a single part-select, also as the sole index in lut[data[i +: N]].
@@ -220,6 +253,7 @@ impl Marks {
         &mut self,
         value: &SyntaxNode,
         column: fn(Operator) -> Column,
+        arithmetic: bool,
     ) -> Option<Operator> {
         // A single, identical wrapper is part of the column key.
         let (value, wrapper) = match value.kind() {
@@ -249,6 +283,25 @@ impl Marks {
             return None;
         }
         let kind = super::expr::operator(&value)?;
+        // The wrapping rule treats subtraction like addition and division
+        // like multiplication. Adjacent rows need the exact operator.
+        if arithmetic && wrapper.is_none() && matches!(kind, PLUS | STAR | LT_LT | GT_GT) {
+            let (lhs, token, rhs) = super::expr::link(&value);
+            if !matches!(token.kind(), PLUS | MINUS | STAR | LT_LT | GT_GT)
+                || !simple_operand(&lhs)
+                || !simple_operand(&rhs)
+            {
+                return None;
+            }
+            let shape = Operator {
+                kind: token.kind(),
+                wrapper,
+                count: 1,
+                position: 0,
+            };
+            self.mark(&token, column(shape));
+            return Some(shape);
+        }
         if !matches!(
             kind,
             AMP_AMP
