@@ -1,4 +1,6 @@
-# Example gallery
+# Find a rule
+
+<!-- finder -->
 
 Select **Input** to see the source. Pick a profile to compare its output
 across the page. Every example runs through WireLace twice when the site

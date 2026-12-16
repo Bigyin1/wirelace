@@ -1,0 +1,53 @@
+module read_bridge (
+ // > Clock
+ input logic clk_i,input logic rst_ni,
+ // > AXI4-Lite
+   // > Read address
+ input logic arvalid_i,output logic arready_o,
+ input logic [31:0] araddr_i,
+   // > Read data
+ output logic rvalid_o,input logic rready_i,
+ output logic [31:0] rdata_o,output logic [1:0] rresp_o,
+ // > APB
+ output logic [31:0] paddr_o,
+ output logic psel_o,output logic penable_o,output logic pwrite_o,
+ input logic pready_i,input logic [31:0] prdata_i,input logic pslverr_i
+);
+typedef enum logic[1:0] {
+Idle,Setup,Access,Respond
+} state_t;
+state_t state_q;
+state_t state_d;
+assign arready_o=state_q==Idle;
+assign rvalid_o=state_q==Respond;
+assign psel_o=(state_q==Setup)||(state_q==Access);
+assign penable_o=state_q==Access;
+assign pwrite_o=1'b0;
+
+always_comb begin
+state_d=state_q;
+case(state_q)
+Idle:if(arvalid_i)state_d=Setup;
+Setup:state_d=Access;
+Access:if(pready_i)state_d=Respond;
+Respond:if(rready_i)state_d=Idle;
+default:state_d=Idle;
+endcase
+end
+
+always_ff @(posedge clk_i or negedge rst_ni)begin
+if(!rst_ni)begin
+state_q<=Idle;
+paddr_o<='0;
+rdata_o<='0;
+rresp_o<='0;
+end else begin
+state_q<=state_d;
+if(arready_o&&arvalid_i)paddr_o<=araddr_i;
+if(penable_o&&pready_i)begin
+rdata_o<=prdata_i;
+rresp_o<=pslverr_i?2'b10:2'b00;
+end
+end
+end
+endmodule

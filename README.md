@@ -4,6 +4,10 @@ WireLace formats Verilog and SystemVerilog. It aligns ports, signals,
 connections and assignments, preserves expression breaks, and checks that
 the preprocessor sees equivalent tokens before writing a file.
 
+[Try WireLace in your browser](https://bigyin1.github.io/wirelace/playground/) ·
+[Find a formatting rule](https://bigyin1.github.io/wirelace/gallery/) ·
+[Compare options](https://bigyin1.github.io/wirelace/options/)
+
 ## Installation
 
 Download a [native archive](https://github.com/Bigyin1/wirelace/releases/latest)
@@ -115,12 +119,24 @@ Try a profile with `wirelace --config examples/wirelace.toml --diff top.sv`.
 The site follows `main`. Check `wirelace --style` for the options in your
 installed version.
 
-With Rust and [uv](https://docs.astral.sh/uv/) installed, run
-`bash scripts/site.sh` to build the Zensical site in `site/build/`.
+The playground runs a single-file build of the formatter in a Web Worker.
+It reads the CLI presets and formats the source locally. With Rust, Node 22 or later and
+[uv](https://docs.astral.sh/uv/) installed, build the Zensical site with
+
+```sh
+rustup target add wasm32-unknown-unknown
+npm --prefix site ci --ignore-scripts
+bash scripts/site.sh
+```
+
+The generated site lives in `site/build/`.
 Use `bash scripts/site.sh serve` to preview it locally. The script runs each
 sample through the built CLI and checks the result with a second pass.
-Edit `site/samples/`, `site/examples.txt` and `site/profiles.md` for examples
-and regenerate after changing the formatter. Pull requests build the site.
+Edit `site/samples/` and `site/catalog.toml` together. The catalog supplies
+navigation, option links, examples and search shortcuts. After building, run
+`node site/check-playground.mjs` with Node 22 or later to compare the browser
+worker against the native CLI. Run `uv run --project site --with pytest pytest
+site/test_generate.py` for catalog tests. Pull requests build the site.
 GitHub Actions deploys the site from `main` to GitHub Pages.
 
 ## Development

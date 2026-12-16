@@ -15,56 +15,31 @@ code_tab() {
     printf '    ```\n\n'
 }
 
-render_example() {
-    local sample="site/samples/$1.sv.in" profile config
-    printf '## %s\n\n%s\n\n' "$2" "$3"
-    printf '<div class="wl-example" markdown="1">\n\n'
-    code_tab Input systemverilog "$sample"
+for sample in site/samples/*.sv.in; do
+    name=${sample##*/}
+    dest="$work/${name%.sv.in}"
+    mkdir "$dest"
     for profile in "${profiles[@]}" default; do
         config="examples/$profile.toml"
         if [[ $profile == default ]]; then config="$work/default.toml"; fi
-        "$binary" --config "$config" - < "$sample" > "$work/output.sv" 2>"$work/diagnostics" || {
-            cat "$work/diagnostics" >&2
-            exit 1
-        }
-        if [[ -s "$work/diagnostics" ]]; then
+        if ! "$binary" --config "$config" - < "$sample" > "$dest/$profile" 2>"$work/diagnostics" ||
+           [[ -s "$work/diagnostics" ]]; then
             echo "Unexpected diagnostic in $sample ($profile)" >&2
             cat "$work/diagnostics" >&2
             exit 1
         fi
-        "$binary" --config "$config" --check - < "$work/output.sv" || {
+        "$binary" --config "$config" --check - < "$dest/$profile" || {
             echo "Unstable output in $sample ($profile)" >&2
             exit 1
         }
-        if [[ $profile != default ]]; then
-            code_tab "$profile" systemverilog "$work/output.sv"
-        fi
     done
-    printf '</div>\n\n'
-}
+done
 
-# The gallery and the topic pages share the same ordered list of samples.
-# Check the inventory so a new sample cannot silently miss the stability test.
-for sample in site/samples/*.sv.in; do
-    name=${sample##*/}
-    printf '%s\n' "${name%.sv.in}"
-done | LC_ALL=C sort > "$work/samples"
-awk -F'|' '/^[a-z]/ {print $1}' site/examples.txt | LC_ALL=C sort > "$work/catalog"
-diff -u "$work/samples" "$work/catalog"
-
-mkdir -p site/content/examples
-cp site/gallery.md site/content/gallery.md
-while IFS='|' read -r name title description; do
-    [[ -n "$name" ]] || continue
-    if [[ $name == "# "* ]]; then
-        topic="examples/${name#\# }.md"
-        printf '# %s\n\n%s\n\n' "$title" "$description" > "site/content/$topic"
-        printf '\n## [%s](%s)\n\n%s\n\n' "$title" "$topic" "$description" >> site/content/gallery.md
-        continue
-    fi
-    printf -- '- [%s](%s#%s)\n' "$title" "$topic" "$(printf '%s' "$title" | tr '[:upper:] ' '[:lower:]-')" >> site/content/gallery.md
-    render_example "$name" "$title" "$description" >> "site/content/$topic"
-done < site/examples.txt
+cargo build --quiet --locked --profile dist --target wasm32-unknown-unknown -p wirelace-web
+cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/dist/wirelace_web.wasm" site/content/assets/
+uv run --project site --locked python site/generate.py "$work"
+npm --prefix site run build
+node site/licenses.mjs
 
 {
     cat site/profiles.md
@@ -98,18 +73,24 @@ sed -n '/^## Project options$/,$p' "$work/style.md" |
          }
          /^### /s/^###/##/' > site/content/configuration.md
 
-"$binary" --config examples/wirelace.toml - < site/samples/storage.sv.in > "$work/storage"
 {
     sed '/<!-- storage -->/,$d' site/index.md
     printf '```systemverilog title="storage.sv · wirelace"\n'
-    cat "$work/storage"
+    cat "$work/storage/wirelace"
     printf '```\n'
     sed '1,/<!-- storage -->/d' site/index.md
 } > site/content/index.md
+for page in site/content/{index,gallery}.md; do
+    sed '/<!-- finder -->/ {
+        r site/finder.html
+        d
+    }' "$page" > "$work/linked.md"
+    mv "$work/linked.md" "$page"
+done
 
 cd site
 case "${1:-build}" in
-    build) uv run --locked zensical build --clean --strict ;;
-    serve) uv run --locked zensical serve ;;
+    build) uv run --locked zensical build -f generated.toml --clean --strict ;;
+    serve) uv run --locked zensical serve -f generated.toml ;;
     *) echo 'Usage: bash scripts/site.sh [build|serve]' >&2; exit 2 ;;
 esac

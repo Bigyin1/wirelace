@@ -1,0 +1,48 @@
+module register_bank #(
+parameter int unsigned Width=32,
+parameter int unsigned IndexBits=5
+)(
+ // > Clock
+ input logic clk_i,
+ input logic rst_ni,
+ // > Write
+ input logic we_i,
+ input logic [IndexBits-1:0] rd_i,
+ input logic [Width-1:0] write_data_i,
+ // > Read
+   // > Source A
+ input logic [IndexBits-1:0] rs1_i,
+ output logic [Width-1:0] a_o,
+   // > Source B
+ input logic [IndexBits-1:0] rs2_i,
+ output logic [Width-1:0] b_o
+);
+localparam int unsigned Depth=1<<IndexBits;
+// > Storage
+logic [Width-1:0] words[Depth];
+logic write_enable;
+// > Forwarding
+logic forward_a;
+logic forward_b;
+
+assign write_enable=we_i&&(rd_i!='0);
+assign forward_a=write_enable&&(rd_i==rs1_i);
+assign forward_b=write_enable&&(rd_i==rs2_i);
+
+always_ff @(posedge clk_i or negedge rst_ni) begin
+if (!rst_ni) begin
+for(int i=0;i<Depth;i++) words[i]<='0;
+end else if(write_enable) begin
+words[rd_i]<=write_data_i;
+end
+end
+
+always_comb begin
+a_o=words[rs1_i];
+b_o=words[rs2_i];
+if(forward_a) a_o=write_data_i;
+if(forward_b) b_o=write_data_i;
+if(rs1_i=='0) a_o='0;
+if(rs2_i=='0) b_o='0;
+end
+endmodule

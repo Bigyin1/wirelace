@@ -44,3 +44,101 @@
     padding-inline: .33rem;
   }
 }
+
+/* Navigation, option lookup and the browser formatter use the theme colors. */
+.wl-find, .wl-controls, .wl-panes {
+  margin: 1rem 0;
+  font-size: .73rem;
+}
+.wl-find, .wl-controls, .wl-panes, .wl-shortcuts, .wl-matches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: end;
+}
+.wl-find {
+  display: grid;
+  padding: .9rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: .65rem;
+}
+.wl-find[hidden], #wl-options [hidden], .wl-matches:empty { display: none }
+:is(.wl-find,.wl-controls) label { font-weight: 600; min-width: 0 }
+:is(.wl-find,.wl-controls) :is(select,input[type=search],button) {
+  display: block;
+  background: var(--md-code-bg-color);
+  color: var(--md-default-fg-color);
+  border-radius: .36rem;
+  padding: .45rem .6rem;
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.5;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  max-width: 100%;
+}
+:is(.wl-find,.wl-controls) :is(select,input[type=search]) {
+  margin-top: .25rem;
+  width: 100%;
+}
+:is(.wl-find,.wl-controls) :focus-visible { outline: 2px solid var(--md-accent-fg-color) }
+:is(.wl-find,.wl-controls) button { cursor: pointer }
+:is(.wl-find,.wl-controls) button:disabled { opacity: .5; cursor: default }
+.wl-find .wl-shortcuts button {
+  font-family: var(--md-code-font-family,monospace);
+  padding: .22rem .55rem;
+}
+.wl-matches { flex-direction: column; align-items: start; max-height: 16rem; overflow: auto }
+.wl-matches a { font-weight: 600 }
+.wl-controls label:has(input[type=checkbox]) { align-self: center }
+#wl-options { width: 100%; font-size: .67rem }
+#wl-options code { white-space: normal; overflow-wrap: anywhere }
+#wl-options tr:target { background: var(--md-accent-fg-color--transparent) }
+#wl-options td { vertical-align: top }
+#wl-options td:first-child { min-width: 9rem }
+#wl-options td:last-child { min-width: 7rem }
+#wl-options td a { font-weight: 600 }
+#wl-options td a code { color: var(--md-accent-fg-color) }
+.wl-panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+#wl-play .cm-editor {
+  height: clamp(18rem, 55vh, 38rem);
+  margin-top: .3rem;
+  background: var(--md-code-bg-color);
+  color: var(--md-code-fg-color);
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: .45rem;
+  overflow: hidden;
+}
+#wl-play .cm-focused { outline: 2px solid var(--md-accent-fg-color) }
+#wl-play .cm-scroller {
+  font: .67rem/1.65 ui-monospace, Menlo, Consolas, monospace;
+  font-variant-ligatures: none;
+}
+#wl-play .cm-gutters, #wl-play .cm-panels {
+  color: var(--md-default-fg-color--light);
+  background: var(--md-code-bg-color);
+  border-color: var(--md-default-fg-color--lightest);
+}
+#wl-play .cm-content { caret-color: var(--md-default-fg-color) }
+#wl-play .cm-activeLine { background: var(--md-accent-fg-color--transparent) }
+#wl-play .cm-textfield { color: var(--md-default-fg-color); background: var(--md-default-bg-color) }
+#wl-play .cm-matchingBracket { background: var(--md-accent-fg-color--transparent); outline: 1px solid var(--md-accent-fg-color) }
+#wl-play .sv-comment { color: var(--md-code-hl-comment-color) }
+#wl-play .sv-number { color: var(--md-code-hl-number-color) }
+#wl-play .sv-string { color: var(--md-code-hl-string-color) }
+#wl-play .sv-system { color: var(--md-code-hl-function-color) }
+#wl-play .sv-keyword { color: var(--md-code-hl-keyword-color) }
+#wl-play .sv-operator { color: var(--md-code-hl-operator-color) }
+#wl-play .sv-macro { color: var(--md-primary-fg-color) }
+#wl-play .wl-controls label:first-child { flex: 1 1 10rem }
+#wl-format, .wl-shortcuts button:hover, .wl-controls button:enabled:hover {
+  background: var(--md-primary-fg-color);
+  color: var(--md-default-bg-color);
+}
+#wl-status { align-self: center; flex: 1; overflow-wrap: anywhere }
+#wl-play .wl-panes > div { min-width: 0 }
+.wl-error { color: var(--md-accent-fg-color) }
+@media (max-width: 45rem) {
+  .wl-panes { grid-template-columns: minmax(0, 1fr) }
+  #wl-play .cm-editor { height: 14rem }
+  .wl-controls label { flex: 1 1 7rem }
+}

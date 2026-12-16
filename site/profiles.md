@@ -1,6 +1,6 @@
 # Formatting profiles
 
-Start with a profile and keep only the exceptions in your project file.
+[Compare settings by profile](options.md). Start with a profile and keep only the exceptions in your project file.
 
 ```toml title="wirelace.toml"
 [fmt]
@@ -19,7 +19,7 @@ and any explicit settings. Indentation uses spaces in every profile.
 | --- | --- | --- |
 | `wirelace` | Align operators, parameter commas and fields of multiline struct values | [Struct values](examples/declarations.md#parameters-and-struct-values) |
 | `lowrisc` | Use trailing instance commas and compact single statements with a lowRISC-oriented style | [Connections](examples/instances.md#named-connections) |
-| `preserve` | Keep manual list breaks and infer groups under ordinary comments | [Groups](examples/interfaces.md#indentation-under-ordinary-comments) |
+| `preserve` | Keep manual list breaks and infer groups under ordinary comments | [Groups](examples/regions.md#indentation-under-ordinary-comments) |
 | `compact` | Minimize alignment padding and keep short statements inline | [Branches](examples/statements.md#branch-and-loop-bodies) |
 
 The `lowrisc` profile is a starting point for layout. Review the

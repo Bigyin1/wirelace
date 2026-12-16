@@ -7,29 +7,29 @@ repo_url = "https://github.com/Bigyin1/wirelace"
 docs_dir = "content"
 site_dir = "build"
 extra_css = ["assets/wirelace.css"]
+extra_javascript = ["assets/catalog.js", "assets/guide.js"]
 nav = [
   { "Overview" = "index.md" },
+  { "Try WireLace" = "playground.md" },
   { "Getting started" = "start.md" },
+  { "Formatting" = [
+    { "Find a rule" = "gallery.md" },
+    # topics
+  ] },
   { "Configuration" = [
+    { "All options" = "options.md" },
     { "wirelace.toml" = "configuration.md" },
     { "Profiles" = "profiles.md" },
     { "Settings by path" = "paths.md" },
     { "Moving to sections" = "sections.md" },
   ] },
-  { "Examples" = [
-    { "All examples" = "gallery.md" },
-    { "Modules and design units" = "examples/basics.md" },
-    { "Declarations and types" = "examples/declarations.md" },
-    { "Ports and interfaces" = "examples/interfaces.md" },
-    { "Instances and connections" = "examples/instances.md" },
-    { "Statements and control flow" = "examples/statements.md" },
-    { "Expressions and lists" = "examples/expressions.md" },
-    { "Operators and checks" = "examples/operators.md" },
-    { "Comments and directives" = "examples/source.md" },
+  { "Complete examples" = [
+    # designs
   ] },
   { "Reference" = [
     { "Command line" = "reference.md" },
     { "Formatting rules" = "style.md" },
+    { "Syntax and limitations" = "limitations.md" },
   ] },
 ]
 

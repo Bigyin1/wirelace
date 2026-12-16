@@ -5,6 +5,10 @@ assert (OutWidth == AxiDataWidth) else $fatal(1, "Width mismatch");
 assert (IdWidth == ReqIdWidth) else $fatal(1, "ID mismatch");
 end
 
+// The high byte starts at the most significant bit.
+assign upper_o[0] = rgb_i[7 -: 8];
+assign upper_o[1] = rgb_i[15 -: 8];
+
 // Route enabled events to the interrupt controller.
 assign irq_rx = |(rx_pending & rx_mask);
 assign irq_tx = |(tx_done & tx_mask);
