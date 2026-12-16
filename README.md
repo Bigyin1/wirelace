@@ -143,7 +143,14 @@ GitHub Actions deploys the site from `main` to GitHub Pages.
 
 Run `cargo test --locked --workspace`, `cargo fmt --all -- --check` and
 `cargo clippy --locked --workspace --all-targets -- -D warnings`. Optional
-corpus tests use `scripts/fetch-corpus.sh`. See [packaging](docs/packaging.md)
+corpus tests use `bash scripts/fetch-corpus.sh`. This pins the grammar benchmark
+in `corpus/` and additional formatter inputs in `corpus-rtl/` (Caliptra, VeeR EL2,
+Vortex, CV32E40P, CVFPU, Ara and BlackParrot). OpenTitan is in the first set.
+Run `cargo test --release --locked -p wirelace-fmt corpus_ -- --nocapture`
+to check both sets for token preservation and second-pass stability. The
+small layout regressions in `tests/data/rtl` run without downloads.
+
+See [packaging](docs/packaging.md)
 for native and Python artifacts.
 
 ## Origin and license

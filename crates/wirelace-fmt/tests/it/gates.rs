@@ -16,7 +16,7 @@ use wirelace_testing::corpus;
 /// again changes nothing.
 #[test]
 fn corpus_formats_transparently_and_idempotently() {
-    let Some(files) = corpus::files() else {
+    let Some(files) = corpus::formatter_files() else {
         return;
     };
 
@@ -72,7 +72,7 @@ fn corpus_formats_transparently_and_idempotently() {
 /// compared too.
 #[test]
 fn corpus_slang_parses_alike_before_and_after() {
-    let Some(files) = corpus::files() else {
+    let Some(files) = corpus::formatter_files() else {
         return;
     };
     if Command::new("slang").arg("--version").output().is_err() {
