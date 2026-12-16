@@ -536,7 +536,7 @@ checksum = "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81"
 
 [[package]]
 name = "wirelace"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "globset",
  "ignore",
@@ -554,7 +554,7 @@ dependencies = [
 
 [[package]]
 name = "wirelace-fmt"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "rowan",
  "rustc-hash 2.1.4",
@@ -568,7 +568,7 @@ dependencies = [
 
 [[package]]
 name = "wirelace-parse"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "rowan",
  "rustc-hash 2.1.4",
@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "wirelace-preproc"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "expect-test",
  "rustc-hash 2.1.4",
@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "wirelace-syntax"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "expect-test",
  "logos",
@@ -608,14 +608,14 @@ dependencies = [
 
 [[package]]
 name = "wirelace-testing"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "expect-test",
 ]
 
 [[package]]
 name = "wirelace-text"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "wirelace-testing",
 ]
