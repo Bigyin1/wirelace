@@ -1,0 +1,9 @@
+module fifo_regs #(parameter int Base = 0);
+localparam int CtrlOffset=Base+4;
+localparam int StatusOffset=CtrlOffset+4;
+localparam int DataOffset=StatusOffset+4;
+
+assign rd_next=rd_q+1;
+assign wr_next=wr_index_q+1;
+assign limit=Base+Depth*Stride;
+endmodule

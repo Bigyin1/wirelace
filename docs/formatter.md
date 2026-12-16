@@ -72,7 +72,10 @@ which PULP follows too.
   the first missing comma. A comma on its own line stays there and does
   not set the style, including after an `` `ifdef ``. The first separator
   between lines that shares a line with an entry sets the style.
-  A compact list uses trailing commas when expanded.
+  A compact list uses trailing commas when expanded in auto mode.
+  A line wrap alone keeps positional macro arguments in trailing style.
+  In a list made entirely of macro calls, use a heading or a leading
+  comma to mark a group of connections.
   Comments and conditional branches keep their token order.
 
   ```systemverilog
@@ -279,6 +282,20 @@ We take the second, and the first only where the second cannot fit.
 
   assign wake_rx = (rx_valid && rx_ready) || timeout;
   assign wake_tx = (tx_req && tx_grant)   || retry;
+  ```
+
+- **Offsets and counters** also use `expressions.align-operators`. Adjacent
+  assignments or parameters can share a column for a single `+`, `-`, `*`,
+  `<<` or `>>`. Each operand must be a name, a dotted field or an integer
+  literal. Calls, casts, macros, selects and longer arithmetic chains end the
+  group. Addition and subtraction have separate columns.
+
+  ```systemverilog
+  localparam int CtrlOffset = Base       + 4;
+  localparam int DataOffset = CtrlOffset + 4;
+
+  assign rd_next = rd_q       + 1;
+  assign wr_next = wr_index_q + 1;
   ```
 
 - **Bus width checks and byte lanes** use the same setting. A simple
@@ -494,10 +511,13 @@ align-parameter-commas = false
   Adjacent one-line arms can share assignment columns. Blocks, wrapped
   rows, standalone comments and blank lines interrupt an alignment run.
 - `expressions.align-indices` compares adjacent direct references to
-  the same array with the same sequence of dimensions. It right-aligns
-  decimal bounds, e.g. `data[ 7: 0]` under `data[31:24]`. Assignment targets,
-  values and named connections have separate columns. A macro, based
-  literal, computed index, indexed part select or blank line ends a run.
+  the same array or dotted field with the same sequence of dimensions.
+  It right-aligns decimal bounds, e.g. `req.data[ 7: 0]` under
+  `req.data[31:24]`. Assignment targets, values and named connections
+  have separate columns. The same rule applies to single variable and
+  parameter initializers, independently of `expressions.align-operators`.
+  The full path must match. A macro, based literal, computed index, index
+  before a dot, indexed part select or blank line ends a run.
 - `expressions.ternary-alignment` controls multiline chains and defaults to
   `"none"`. `expressions.inline-ternary-alignment` controls single ternaries
   in adjacent assignments, simple case arms and named connections. It
@@ -517,7 +537,8 @@ align-parameter-commas = false
   In a concatenation, a comma at the start of a line keeps that line
   break even in `"compact"` mode. The opening brace and leading commas
   share a column when the first value follows the brace. The values
-  line up after a single space.
+  line up after a single space. This rule is independent of
+  `instances.commas`, including inside a named connection.
 - `lists.pattern-alignment = "value"` lines up values after keyed fields.
   `"colon"` aligns the colons, and `"none"` leaves a single space
   after each colon.

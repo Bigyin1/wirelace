@@ -3,6 +3,7 @@ use wirelace_fmt::{CaseAlignment, Options, format};
 use wirelace_parse::SyntaxTree;
 
 mod macros;
+mod rtl;
 
 fn options() -> Options {
     Options {

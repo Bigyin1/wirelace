@@ -1,8 +1,13 @@
 module endian_swap;
-assign swapped[31:24]=word[7:0];
-assign swapped[23:16]=word[15:8];
-assign swapped[15:8]=word[23:16];
-assign swapped[7:0]=word[31:24];
+wire [6:0] opcode=decode_i.instr[6:0];
+wire [2:0] funct3=decode_i.instr[14:12];
+wire [4:0] rs1=decode_i.instr[19:15];
+wire [4:0] rs2=decode_i.instr[24:20];
+
+assign swapped[31:24]=req.data[7:0];
+assign swapped[23:16]=req.data[15:8];
+assign swapped[15:8]=req.data[23:16];
+assign swapped[7:0]=req.data[31:24];
 
 assign slot[9]=lane[10];
 assign slot[10]=lane[9];

@@ -38,6 +38,10 @@ pub(crate) enum Doc {
     /// A preserved expression break. A fill must not pack the first line
     /// of this expression after the previous argument on a second pass.
     ExprLine,
+    /// A break just inside the braces of a preserved concatenation. When
+    /// looking ahead from a preceding group, still measure the first element
+    /// as in the hanging layout that may have produced this break.
+    BraceLine,
     /// A line break with one empty line after it. Two never make two empty
     /// lines: they merge like any other separation.
     BlankLine,
@@ -446,7 +450,7 @@ impl Printer {
                 Doc::Space => self.space(),
                 Doc::Line if mode == Mode::Flat => self.space(),
                 Doc::SoftLine if mode == Mode::Flat => {}
-                Doc::Line | Doc::SoftLine | Doc::HardLine | Doc::ExprLine => {
+                Doc::Line | Doc::SoftLine | Doc::HardLine | Doc::ExprLine | Doc::BraceLine => {
                     self.lines(1, command.line_indent(self.region_indent), anchor)
                 }
                 Doc::BlankLine => self.lines(2, command.line_indent(self.region_indent), anchor),
@@ -763,7 +767,8 @@ impl Printer {
                 | Doc::EndOperators
                 | Doc::Mark(_)
                 | Doc::Trailing(_) => continue,
-                Doc::ExprLine => return mode == Mode::Break,
+                Doc::BraceLine if mode == Mode::Break => continue,
+                Doc::ExprLine | Doc::BraceLine => return mode == Mode::Break,
                 Doc::HardLine | Doc::BlankLine | Doc::StartRegion(_) | Doc::EndRegions(_) => {
                     return mode == Mode::Break || first_line;
                 }

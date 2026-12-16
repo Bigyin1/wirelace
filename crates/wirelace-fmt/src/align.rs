@@ -59,6 +59,7 @@ pub(crate) enum Column {
     AssignmentColon,
     Semicolon,
     Initializer(Operator),
+    IndexInitializer(u32),
     Binary(Operator),
     ValueIndex(u16, u32),
     ValueSlice(Slice),
@@ -74,6 +75,7 @@ impl Column {
     // locally rather than scanning the table once per distinct signal name.
     fn key(self) -> Self {
         match self {
+            Self::IndexInitializer(_) => Self::IndexInitializer(0),
             Self::TargetIndex(slot, _) => Self::TargetIndex(slot, 0),
             Self::ValueIndex(slot, _) => Self::ValueIndex(slot, 0),
             _ => self,
@@ -86,6 +88,7 @@ impl Column {
             Self::Condition(_)
                 | Self::AssertionElse(_)
                 | Self::Initializer(_)
+                | Self::IndexInitializer(_)
                 | Self::Binary(_)
                 | Self::TargetIndex(..)
                 | Self::ValueIndex(..)
@@ -538,7 +541,7 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool, operators: bool) -> Vec<
         let limit = if index == Column::ClosingParen {
             text.close_pad.unwrap_or(usize::MAX)
         } else if operator || ternary {
-            if matches!(index, Column::Initializer(_)) {
+            if matches!(index, Column::Initializer(_) | Column::IndexInitializer(_)) {
                 text.max_pad
             } else {
                 text.expression_pad
@@ -564,21 +567,19 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool, operators: bool) -> Vec<
                 {
                     break;
                 }
+                let (first, pos, _) = ends[from];
+                if rows[row_at][at].index != rows[first][pos].index {
+                    break;
+                }
                 // Align bounds only when their opening brackets or colons
                 // line up, including after a change of type or signedness.
                 if matches!(
                     index,
                     Column::Packed(_) | Column::TargetIndex(..) | Column::ValueIndex(..)
-                ) {
-                    let (first, pos, _) = ends[from];
-                    if rows[row_at][at].index != rows[first][pos].index {
-                        break;
-                    }
-                    if rows[row_at][at].column + shifts[row_at]
-                        != rows[first][pos].column + shifts[first]
-                    {
-                        break;
-                    }
+                ) && rows[row_at][at].column + shifts[row_at]
+                    != rows[first][pos].column + shifts[first]
+                {
+                    break;
                 }
                 let row = rows[row_at];
                 let empty = row[at].empty;
