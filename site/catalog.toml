@@ -217,7 +217,7 @@ symbols = ["?:"]
 
 [topics.expressions.rules.concat]
 title = "Concatenations and replication"
-text = "Choose preserve to keep several entries together on each source row. The interrupt vector keeps its leading commas in every profile. Compare the first value with the ones below it."
+text = "The wirelace and preserve profiles keep several entries together on each source row. The interrupt vector keeps its leading commas in every profile. Compare the first value with the ones below it."
 options = ["lists.concat-layout"]
 keywords = ["concatenation","replication","leading commas","comma-first","keep line breaks","preserve wrapping"]
 related = ["parameters","expressions"]

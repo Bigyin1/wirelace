@@ -111,7 +111,7 @@ pub struct Config {
     exclude: GlobSet,
     base: Layer,
     rules: Vec<Rule>,
-    resolved: HashMap<Vec<usize>, Options>,
+    resolved: HashMap<Vec<usize>, (Option<Profile>, Options)>,
 }
 
 impl Config {
@@ -155,8 +155,12 @@ impl Config {
 
     /// Resolve once per distinct set of matches before dispatching workers.
     pub fn options_for(&mut self, path: &Path) -> io::Result<Options> {
+        Ok(self.resolved_for(path)?.1)
+    }
+
+    fn resolved_for(&mut self, path: &Path) -> io::Result<(Option<Profile>, Options)> {
         if self.rules.is_empty() {
-            return Ok(self.options);
+            return Ok((self.base.profile, self.options));
         }
         let absolute = clean(&self.cwd.join(path));
         let Some(rel) = self
@@ -164,7 +168,7 @@ impl Config {
             .as_ref()
             .and_then(|root| absolute.strip_prefix(root).ok())
         else {
-            return Ok(self.options);
+            return Ok((self.base.profile, self.options));
         };
         let matches: Vec<_> = self
             .rules
@@ -173,7 +177,7 @@ impl Config {
             .filter_map(|(i, rule)| rule.files.is_match(rel).then_some(i))
             .collect();
         if matches.is_empty() {
-            return Ok(self.options);
+            return Ok((self.base.profile, self.options));
         }
         if let Some(options) = self.resolved.get(&matches) {
             return Ok(*options);
@@ -188,9 +192,43 @@ impl Config {
             combined.profile = layer.profile.or(combined.profile);
             combined.fields.extend(layer.fields.clone());
         }
-        let options = combined.resolve()?;
-        self.resolved.insert(matches, options);
-        Ok(options)
+        let resolved = (combined.profile, combined.resolve()?);
+        self.resolved.insert(matches, resolved);
+        Ok(resolved)
+    }
+
+    /// Expand a single path into a reusable configuration, without copying
+    /// the project's selection rules or reading the source file.
+    pub fn show(&mut self, path: &Path) -> io::Result<String> {
+        let (profile, mut options) = self.resolved_for(path)?;
+        options.expression_max_pad.get_or_insert(options.max_pad);
+        let mut fields = toml::Table::try_from(options).map_err(io::Error::other)?;
+        let mut sections = toml::Table::new();
+        for &(group, key, field) in crate::presets::KEYS {
+            if let Some(value) = fields.remove(field) {
+                sections
+                    .entry(group)
+                    .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+                    .as_table_mut()
+                    .unwrap()
+                    .insert(key.into(), value);
+            }
+        }
+        if let Some(profile) = profile {
+            fields.insert(
+                "profile".into(),
+                toml::Value::try_from(profile).map_err(io::Error::other)?,
+            );
+        }
+        fields.extend(sections);
+        let mut result = toml::Table::new();
+        result.insert("fmt".into(), toml::Value::Table(fields));
+        let text = toml::to_string(&result).map_err(io::Error::other)?;
+        let absolute = clean(&self.cwd.join(path));
+        if self.excludes(&absolute) {
+            return Ok(format!("# This path is excluded from formatting.\n{text}"));
+        }
+        Ok(text)
     }
 
     pub fn excludes(&self, path: &Path) -> bool {

@@ -428,6 +428,12 @@ from the project and matching rules take precedence, with later values
 winning. Keep `exclude` global. Files outside the configuration directory
 use the project settings.
 
+Run `wirelace --show-config rtl/legacy/bridge.sv` to see the settings
+for a path without reading or writing it. Use `--config FILE` to select
+a different configuration. The output is a reusable TOML snapshot of the
+selected profile and resolved formatting options. It omits selection rules
+and unlimited closing padding. An initial comment identifies excluded paths.
+
 For editor input use `wirelace --stdin-filename rtl/legacy/bridge.sv -`.
 The name is relative to the working directory and need not exist. Config
 discovery still starts at the working directory. Excluded input passes
@@ -442,7 +448,8 @@ If you start with `--init --full`, remove settings that should come from
 the profile. All profiles use spaces.
 
 - `wirelace` aligns trailing parameter and pattern commas, case bodies and
-  both ternary operators. Multiline patterns use one entry per line and
+  both ternary operators. It keeps existing breaks in concatenations.
+  Multiline patterns use one entry per line and
   aligned colons. Expression columns allow up to 32 spaces of padding.
 - `lowrisc` uses trailing instance commas, aligns opening parentheses and
   omits extra padding before port commas and signal semicolons. It prefers

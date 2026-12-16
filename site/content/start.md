@@ -26,6 +26,7 @@ export PATH="$PWD/target/release:$PATH"
 Start with a preview. The last command rewrites the file.
 
 ```sh
+wirelace --show-config rtl/bridge.sv
 wirelace --diff rtl/bridge.sv
 wirelace --check rtl/bridge.sv
 wirelace rtl/bridge.sv

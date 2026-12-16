@@ -62,6 +62,22 @@ struct Command {
     /// Read settings from this file
     #[usage(long, value_name = "FILE")]
     config: Option<PathBuf>,
+    /// Print the effective TOML settings for a path without reading the source
+    #[usage(
+        long,
+        value_name = "FILE",
+        conflicts(
+            "--style",
+            "--init",
+            "--check",
+            "--diff",
+            "--stdin-filename",
+            "--filelist",
+            "--filelist-relative",
+            "files"
+        )
+    )]
+    show_config: Option<PathBuf>,
     /// Select path-specific settings for stdin without reading this file
     #[usage(long, value_name = "FILE")]
     stdin_filename: Option<PathBuf>,
@@ -96,6 +112,10 @@ impl Command {
         }
 
         let mut config = config::Config::load(self.config.as_deref())?;
+        if let Some(path) = &self.show_config {
+            write!(out, "{}", config.show(path)?)?;
+            return Ok(true);
+        }
         if self.sources.stdin()? {
             let input = io::read_to_string(io::stdin().lock())?;
             let (path, options) = match &self.stdin_filename {

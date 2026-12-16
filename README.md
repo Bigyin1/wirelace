@@ -102,6 +102,11 @@ Keep general settings in `[fmt]`. Move any old flat style keys to the
 WireLace. The CLI reports a suggested replacement for each obsolete key.
 Use the same sections below `[[fmt.overrides]]` for path-specific settings.
 
+Run `wirelace --show-config rtl/bridge.sv` to print the effective TOML
+for a path, including its profile and matching overrides. The file need
+not exist. The `wirelace` profile keeps manual breaks in concatenations.
+Set `concat-layout = "compact"` in `[fmt.lists]` to join short rows.
+
 Try a profile with `wirelace --config examples/wirelace.toml --diff top.sv`.
 
 - [WireLace](examples/wirelace.toml) aligns case bodies, ternary operators

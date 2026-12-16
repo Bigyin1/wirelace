@@ -434,3 +434,122 @@ fn invalid_unmatched_rules_stop_before_writing() {
         assert_eq!(fs::read_to_string(&top).unwrap(), input);
     }
 }
+
+#[test]
+fn show_config_resolves_layers_and_round_trips_as_toml() {
+    let dir = Fixture::new("effective-config");
+    dir.file(
+        "project/custom.toml",
+        r#"
+[fmt]
+profile = "lowrisc"
+width = 95
+exclude = ["rtl/generated"]
+[[fmt.overrides]]
+files = ["rtl"]
+profile = "wirelace"
+indent = 4
+[fmt.overrides.expressions]
+align-operators = false
+[[fmt.overrides]]
+files = ["rtl/core.sv"]
+width = 72
+[fmt.overrides.instances]
+close-max-pad = 0
+"#,
+    );
+    let show = |config: &str, path: &str| {
+        let out = driver(&dir)
+            .args(["--show-config", path, "--config", config])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{:?}", out.stderr);
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let config = "project/custom.toml";
+    let text = show(config, "project/rtl/./core.sv");
+    let settings: toml::Table = toml::from_str(&text).unwrap();
+    let fmt = &settings["fmt"];
+    assert_eq!(fmt["profile"].as_str(), Some("wirelace"));
+    assert_eq!(fmt["width"].as_integer(), Some(72));
+    assert_eq!(fmt["indent"].as_integer(), Some(4));
+    assert_eq!(fmt["expressions"]["max-pad"].as_integer(), Some(32));
+    assert_eq!(fmt["expressions"]["align-operators"].as_bool(), Some(false));
+    assert_eq!(fmt["instances"]["close-max-pad"].as_integer(), Some(0));
+    assert_eq!(fmt["lists"]["concat-layout"].as_str(), Some("preserve"));
+    assert!(fmt.get("overrides").is_none() && fmt.get("exclude").is_none());
+    assert!(!dir.path().join("project/rtl/core.sv").exists());
+    dir.file("snapshot.toml", &text);
+    assert_eq!(text, show("snapshot.toml", "another.sv"));
+    assert!(show(config, "project/rtl/generated/top.sv").starts_with("# This path is excluded"));
+    assert!(show(config, "outside.sv").contains("profile = \"lowrisc\""));
+}
+
+#[test]
+fn show_config_never_formats_inputs_or_creates_a_manifest() {
+    let dir = Fixture::new("show-defaults");
+    let file = dir.file("m.sv", "module m;endmodule");
+    let output = driver(&dir)
+        .args(["--show-config", "m.sv"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let table: toml::Table = toml::from_str(std::str::from_utf8(&output.stdout).unwrap()).unwrap();
+    let fmt = &table["fmt"];
+    assert_eq!(fmt["expressions"]["max-pad"], fmt["max-pad"]);
+    assert_eq!(fmt["lists"]["concat-layout"].as_str(), Some("compact"));
+    assert!(fmt.get("profile").is_none());
+    assert!(fmt["instances"].get("close-max-pad").is_none());
+    for flags in [
+        &["--init"][..],
+        &["--check"],
+        &["--diff"],
+        &["--style"],
+        &["-"],
+        &["m.sv"],
+        &["-f", "input.f"],
+        &["--stdin-filename", "m.sv"],
+    ] {
+        let out = driver(&dir)
+            .args(["--show-config", "m.sv"])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{flags:?}");
+    }
+    assert_eq!(fs::read_to_string(file).unwrap(), "module m;endmodule");
+    assert!(!dir.path().join(MANIFEST).exists());
+}
+
+#[test]
+fn wirelace_keeps_explicit_concat_rows_but_still_wraps_long_lines() {
+    let dir = Fixture::new("profile-concat");
+    let file = dir.file(
+        "m.sv",
+        "module m;
+assign x={a, b,
+c};
+assign y={a,b};
+assign z={first_payload_word,second_payload_word,third_payload_word};
+endmodule",
+    );
+    let config = dir.file(MANIFEST, "[fmt]\nprofile='wirelace'\nwidth=48\n");
+    let run = || {
+        let out = driver(&dir).arg("m.sv").output().unwrap();
+        assert!(out.status.success(), "{:?}", out.stderr);
+        fs::read_to_string(&file).unwrap()
+    };
+    let text = run();
+    assert!(
+        text.contains("x = {a, b,\n") && text.contains("y = {a, b};"),
+        "{text}"
+    );
+    assert!(text.lines().all(|l| l.len() <= 48), "{text}");
+    assert_eq!(text, run());
+    fs::write(
+        config,
+        "[fmt]\nprofile='wirelace'\n[fmt.lists]\nconcat-layout='compact'",
+    )
+    .unwrap();
+    assert!(run().contains("x = {a, b, c};"));
+}

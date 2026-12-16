@@ -17,7 +17,7 @@ and any explicit settings. Indentation uses spaces in every profile.
 
 | Profile | Where to start | Example |
 | --- | --- | --- |
-| `wirelace` | Align operators, parameter commas and fields of multiline struct values | [Struct values](examples/declarations.md#parameters-and-struct-values) |
+| `wirelace` | Keep concatenation rows and align operators, parameter commas and struct values | [Struct values](examples/declarations.md#parameters-and-struct-values) |
 | `lowrisc` | Use trailing instance commas and compact single statements with a lowRISC-oriented style | [Connections](examples/instances.md#named-connections) |
 | `preserve` | Keep manual list breaks and infer groups under ordinary comments | [Groups](examples/regions.md#indentation-under-ordinary-comments) |
 | `compact` | Minimize alignment padding and keep short statements inline | [Branches](examples/statements.md#branch-and-loop-bodies) |
