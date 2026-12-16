@@ -90,7 +90,7 @@ impl Writer<'_> {
                 NodeOrToken::Node(arg) if arg.kind() == ARG => {
                     let comma = match prefix.take() {
                         Some(comma) => Doc::concat([blank_line_before(comma), self.token(comma)]),
-                        None if leading => Doc::text(" "),
+                        None if leading && first_significant(arg).is_some() => Doc::text(" "),
                         None => Doc::nil(),
                     };
                     let prior = i.checked_sub(1).and_then(|at| entries[at].as_token());
@@ -345,9 +345,19 @@ impl Writer<'_> {
             .and_then(SyntaxElement::as_node)
             .is_some_and(super::stmt::starts_on_new_line);
         let last = right.as_token().is_some_and(starts_line);
+        // A preserved break between elements may be our own wrapping.
+        // Keep the same hanging-indent trial when measuring an outer call.
+        if !first && !last && !pattern {
+            return bracketed_parts(before, open, parts, close, true);
+        }
         let inner = Doc::Fill(parts.into());
         let inner = if first {
-            Doc::indent(Doc::indent(Doc::concat([Doc::ExprLine, inner])))
+            let line = if last && !pattern {
+                Doc::BraceLine
+            } else {
+                Doc::ExprLine
+            };
+            Doc::indent(Doc::indent(Doc::concat([line, inner])))
         } else {
             Doc::align(inner)
         };

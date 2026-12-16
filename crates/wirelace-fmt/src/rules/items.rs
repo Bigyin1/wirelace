@@ -190,12 +190,19 @@ impl Writer<'_> {
             .find(|arg| super::connection_start(arg).is_some())
             && super::is_connection(arg)
             && let Some(scope) = arg.parent()
-            // Keep compact positional lists such as u(`WIDTH, data) inline.
             && (matches!(line, Doc::HardLine) || scope.text().contains_char('\n'))
         {
             let leading = match self.options.instance_commas {
                 crate::InstanceCommas::Auto => super::comma_first(&scope),
-                crate::InstanceCommas::Leading => true,
+                // A wrap alone must not change positional macro arguments
+                // into comma-first rows on the next pass.
+                crate::InstanceCommas::Leading => {
+                    matches!(line, Doc::HardLine)
+                        || super::comma_first(&scope)
+                        || scope
+                            .descendants_with_tokens()
+                            .any(|e| matches!(e.kind(), LINE_COMMENT | BLOCK_COMMENT))
+                }
                 crate::InstanceCommas::Trailing => false,
             };
             return self.connection_rows(elements, leading);

@@ -670,3 +670,163 @@ fn narrow_ternary_drops_padding_before_it_exceeds_the_margin() {
     assert!(text.lines().all(|line| line.len() <= 32), "{text}");
     assert!(text.contains("x ? a_long_value :\n"));
 }
+
+#[test]
+fn empty_last_connection_does_not_reserve_an_invisible_prefix() {
+    let source = "module m; child #(.A(a),.B(b),) u(.d(d),.q(q),); endmodule";
+    for instance_commas in [
+        InstanceCommas::Leading,
+        InstanceCommas::Trailing,
+        InstanceCommas::Auto,
+    ] {
+        let out = formatted(
+            source,
+            Options {
+                instance_commas,
+                ..Options::default()
+            },
+        );
+        assert!(
+            out.lines().all(|l| !l.is_empty() && l.trim_end() == l),
+            "{out}"
+        );
+        assert_eq!(out.matches(',').count(), 4, "{out}");
+    }
+}
+
+#[test]
+fn positional_macros_stay_positional_when_width_forces_a_break() {
+    let source = "module m; child #(`DATA_WIDTH, `ADDRESS_BITS) u(.clk(clk), .q(data)); endmodule";
+    let options = Options {
+        width: 38,
+        instance_commas: InstanceCommas::Leading,
+        ..Options::default()
+    };
+    let out = formatted(source, options);
+    assert!(out.contains("`DATA_WIDTH,\n"), "{out}");
+    assert!(out.contains(",.q"), "{out}");
+    let macros = "module m; child u(\n`AW\n,`W\n); endmodule";
+    let trailing = formatted(
+        macros,
+        Options {
+            instance_commas: InstanceCommas::Trailing,
+            ..options
+        },
+    );
+    assert!(trailing.contains("`AW,\n"), "{trailing}");
+    let region = formatted(
+        "module m; child u(\n// > AXI\n`AW,\n`W\n); endmodule",
+        options,
+    );
+    assert!(
+        region.contains("// > AXI\n       `AW\n      ,`W"),
+        "{region}"
+    );
+}
+
+#[test]
+fn preserved_concatenations_do_not_reflow_the_enclosing_call_or_cast() {
+    let cases = [
+        r#"module m; initial begin encoded = $sformatf("%8h", {rs3, funct2(), rs2, rs1, funct3(), rd, opcode()}); end endmodule"#,
+        r#"module m; always_comb begin for(int e=0;e<4;e++) data[16*e +: 16]={{8{src[8*e+7]}},src[8*e +: 8]}; end endmodule"#,
+        r#"module m; child u(.alert_rx_i((2*$bits(alert_pkg::alert_rx_t))'({2{alert_pkg::ALERT_RX_DEFAULT}})),.alert_tx_o()); endmodule"#,
+        r#"module m; initial log_event("received", {"payload=", driver.get_full_name(), " id=", tr.convert2string()}); endmodule"#,
+    ];
+    for source in cases {
+        for width in (38..=100).step_by(2) {
+            let options = Options {
+                width,
+                concat_layout: ListLayout::Preserve,
+                ..Options::default()
+            };
+            formatted(source, options);
+        }
+    }
+}
+
+#[test]
+fn nested_leading_commas_are_local_to_parameters_ports_and_concatenations() {
+    let source = r#"module m;
+bridge #(.AW(8)
+,.DW(32)) u(.clk(clk)
+  // > AW
+    ,`AW_BUS(a)
+    ,.addr(a)
+  // > W
+    ,`W_BUS(b)
+    ,.data({irq_1
+    ,irq_2
+    ,{2{irq_3
+    ,irq_4}}})
+
+,.done()
+);
+endmodule"#;
+    for instance_commas in [
+        InstanceCommas::Auto,
+        InstanceCommas::Leading,
+        InstanceCommas::Trailing,
+    ] {
+        for concat_layout in [
+            ListLayout::Compact,
+            ListLayout::Preserve,
+            ListLayout::Vertical,
+        ] {
+            let out = formatted(
+                source,
+                Options {
+                    instance_commas,
+                    concat_layout,
+                    ..Options::default()
+                },
+            );
+            let col = |token: &str| out.lines().find_map(|line| line.find(token)).unwrap();
+            assert_eq!(col("irq_1"), col("irq_2"), "{out}");
+            assert_eq!(col("irq_3"), col("irq_4"), "{out}");
+            assert!(out.contains(", irq_2") && out.contains(", irq_4"), "{out}");
+            assert_eq!(col(".AW"), col(".DW"), "{out}");
+            assert_eq!(col(".clk"), col(".done"), "{out}");
+            assert!(out.contains("// > AW\n      ,`AW_BUS(a)"), "{out}");
+            if instance_commas == InstanceCommas::Trailing {
+                assert!(!out.contains(",.DW") && !out.contains(",.done"), "{out}");
+            } else {
+                assert!(out.contains(",.DW") && out.contains(",.done"), "{out}");
+                assert_eq!(col("`AW_BUS"), col(".addr"), "{out}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_standalone_comma_does_not_choose_auto_style_or_move_out_of_an_ifdef() {
+    let source = "module m; child u(.clk(clk)
+,
+.foo(foo)
+,.q(q)
+`ifdef HAS_BUS
+,.bus(bus)
+`endif
+,.done(ready)
+); endmodule";
+    for instance_commas in [
+        InstanceCommas::Auto,
+        InstanceCommas::Leading,
+        InstanceCommas::Trailing,
+    ] {
+        let out = formatted(
+            source,
+            Options {
+                instance_commas,
+                ..Options::default()
+            },
+        );
+        assert!(out.contains("\n    ,\n"), "{out}");
+        assert!(out.contains("`ifdef HAS_BUS\n    ,.bus"), "{out}");
+        assert!(out.contains("`endif\n    ,.done"), "{out}");
+        assert_eq!(
+            out.contains(",.q"),
+            instance_commas != InstanceCommas::Trailing,
+            "{out}"
+        );
+    }
+}
