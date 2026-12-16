@@ -1,0 +1,26 @@
+module packet_adapter;
+initial begin
+assert (AxiDataWidth == 8*StrbWidth) else $fatal(1, "Invalid strobe count");
+assert (OutWidth == AxiDataWidth) else $fatal(1, "Width mismatch");
+assert (IdWidth == ReqIdWidth) else $fatal(1, "ID mismatch");
+end
+
+// Route enabled events to the interrupt controller.
+assign irq_rx = |(rx_pending & rx_mask);
+assign irq_tx = |(tx_done & tx_mask);
+assign irq_dma = |(dma_errors & dma_mask);
+
+// Reverse the order of three byte lanes.
+assign pixel_o[0 +: 8] = rgb_i[16 +: 8];
+assign pixel_o[8 +: 8] = rgb_i[8 +: 8];
+assign pixel_o[16 +: 8] = rgb_i[0 +: 8];
+
+stream_fifo u_fifo(
+.clk_i(clk_i),
+.rst_ni(rst_ni),
+.push_i(in_valid && in_ready),
+.pop_i(out_valid && out_ready),
+.data_i(pixel_o),
+.data_o(pixel_q)
+);
+endmodule

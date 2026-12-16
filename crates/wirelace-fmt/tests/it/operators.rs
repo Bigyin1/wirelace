@@ -2,6 +2,8 @@
 use wirelace_fmt::{CaseAlignment, Options, format};
 use wirelace_parse::SyntaxTree;
 
+mod macros;
+
 fn options() -> Options {
     Options {
         align_operators: true,
@@ -196,4 +198,211 @@ fn long_chains_and_trailing_comments_are_stable() {
     assert!(text.contains("b = x    && y;"), "{text}");
     let cols = columns(&text, "//");
     assert_eq!(cols[0], cols[1]);
+}
+
+#[test]
+fn same_wrapper_only() {
+    for wrapper in ["", "|", "&", "~|", "~&", "^", "~^", "^~", "!", "~"] {
+        let src =
+            format!("module m;assign x={wrapper}(a & b);assign y={wrapper}(wide & d);endmodule");
+        let text = layout(&src, options());
+        assert!(text.contains("(a    & b)"), "{text}");
+    }
+    for other in [
+        "(wide & d)",
+        "wide & d",
+        "&(wide & d)",
+        "|((wide & d))",
+        "|(wide & d & e)",
+        "f(wide & d)",
+    ] {
+        let src = format!("module m;assign x=|(a & b);assign y={other};endmodule");
+        assert_eq!(
+            layout(&src, options()),
+            layout(&src, Options::default()),
+            "{other}"
+        );
+    }
+}
+
+#[test]
+fn immediate_assertions_align_condition_and_else() {
+    let source = r#"module m;initial begin
+assert (a == longer) else $fatal(1, "first");
+assert (width == b) else $error("second");
+assert (other_width != c) else $error("third");
+end endmodule"#;
+    let text = layout(source, options());
+    let cond = columns(&text, "==");
+    let arms = columns(&text, "else");
+    assert_eq!(cond[0], cond[1], "{text}");
+    assert_eq!(arms[0], arms[1], "{text}");
+    assert!(text.contains("assert (other_width != c) else"), "{text}");
+    assert_ne!(text, layout(source, Options::default()));
+}
+
+#[test]
+fn unrelated_assertions_do_not_join_or_bridge_a_group() {
+    for gap in [
+        "assert (wider == b);",
+        "assert property (wider == b) else $error();",
+        "assume (wider == b) else $error();",
+        "assert (wider == b) else begin $error(); end",
+        "assert (wider ==\n b) else $error();",
+        "assert #0 (wider == b) else $error();",
+    ] {
+        let src = format!(
+            "module m;initial begin assert (a == b) else $error(); {gap} assert (other == c) else $fatal(); end endmodule"
+        );
+        assert_eq!(
+            layout(&src, options()),
+            layout(&src, Options::default()),
+            "{gap}"
+        );
+    }
+}
+
+#[test]
+fn both_sides_of_slices_align_independently() {
+    for sign in ["+:", "-:"] {
+        let source = format!(
+            "module m;always_comb begin
+out[9*4 {sign} 4]=lut[data[9*4 {sign} 4]];
+out[10*4 {sign} 4]=lut[data[10*4 {sign} 4]];
+end
+assign a=mem[x][i {sign} 8];
+assign b=mem[y][offset {sign} 8];endmodule"
+        );
+        let text = layout(&source, options());
+        let positions = columns(&text, sign);
+        assert_eq!(positions[0].len(), 2, "{text}");
+        assert_eq!(positions[0], positions[1], "{text}");
+        assert_eq!(positions[2], positions[3], "{text}");
+        assert_ne!(text, layout(&source, Options::default()));
+    }
+}
+
+#[test]
+fn slices_require_the_same_path_direction_and_side() {
+    for next in [
+        "data[offset -: 8]",
+        "lut[data[offset +: 8]]",
+        "data[k][offset +: 8]",
+        "data[offset +: 8][k]",
+        "data[offset:0]",
+        "f(data[offset +: 8])",
+        "{data[offset +: 8], b}",
+        "data[offset +: 8] | mask",
+    ] {
+        let source = format!("module m;assign a=data[i +: 8];assign b={next};endmodule");
+        assert_eq!(
+            layout(&source, options()),
+            layout(&source, Options::default()),
+            "{next}"
+        );
+    }
+    let source = "module m;assign a=data[i +: 8];assign out[long_offset +: 8]=data;endmodule";
+    assert_eq!(
+        layout(source, options()),
+        layout(source, Options::default())
+    );
+}
+
+#[test]
+fn inline_loops_do_not_share_columns_with_their_headers() {
+    let src = "module m;always_comb case (size)
+0: for (int k=0;k<8;k++) out[k*8 +: 8]=data[offset*8 +: 8];
+1: for (int k=0;k<4;k++) out[k*16 +: 16]=data[offset*8 +: 16];
+default: out=data;
+endcase endmodule";
+    let out = layout(src, options());
+    assert_eq!(
+        out,
+        layout(
+            src,
+            Options {
+                align_operators: false,
+                ..options()
+            }
+        )
+    );
+    assert_eq!(out.matches("int k").count(), 2, "{out}");
+}
+
+#[test]
+fn named_connections_keep_commas_comments_and_closing_parens() {
+    let src = "module m; fifo #(.A(x && y),.B(wide && z)) u(
+.clk_i
+// > data
+,.push_i(a && b)
+,.pop_i(longer && d)
+,.unused()
+,.foo
+,.*
+);endmodule";
+    let text = layout(src, options());
+    let ops = columns(&text, "&&");
+    assert_eq!(ops.len(), 4, "{text}");
+    assert_eq!(ops[0], ops[1], "{text}");
+    assert_eq!(ops[2], ops[3], "{text}");
+    assert!(text.contains(",.push_i"), "{text}");
+    let closing = columns(&text, ")");
+    assert_eq!(closing[3], closing[4], "{text}");
+    assert_eq!(closing[4], closing[5], "{text}");
+}
+
+#[test]
+fn empty_implicit_and_complex_connections_interrupt_alignment() {
+    for gap in [
+        ".unused(),",
+        ".name,",
+        "// > region",
+        "`ifdef ENABLE\n.other(a && b),\n`endif",
+        ".x(fun(wider && d)),",
+        ".x(wide &&\n d),",
+    ] {
+        let src =
+            format!("module m;fifo u(.push_i(a && b),\n{gap}\n.pop_i(long_signal && d));endmodule");
+        let text = layout(&src, options());
+        assert!(text.contains("(a && b"), "{gap}\n{text}");
+    }
+    let src = "module m;initial call(.a(x && y), .b(very_long && z));endmodule";
+    assert_eq!(layout(src, options()), layout(src, Options::default()));
+}
+
+#[test]
+fn narrow_rows_and_disabled_padding_preserve_existing_layout() {
+    let src = r#"module m;
+initial begin
+assert (a == long_value) else $error("mismatch");
+assert (width == b) else $error("wrong");
+end
+assign a = data[i +: LongWidth];
+assign b = data[offset +: 8];
+fifo u(.push_i(a && long_value),.pop_i(long_input && y));
+endmodule"#;
+    for width in 24..75 {
+        let base = Options {
+            width,
+            ..Options::default()
+        };
+        let natural = layout(src, base);
+        assert_eq!(
+            natural,
+            layout(
+                src,
+                Options {
+                    align_operators: true,
+                    expression_max_pad: Some(0),
+                    ..base
+                }
+            )
+        );
+        let output = layout(src, Options { width, ..options() });
+        let max = natural.lines().map(str::len).max().unwrap().max(width);
+        assert!(
+            output.lines().all(|l| l.len() <= max),
+            "width={width}\n{output}"
+        );
+    }
 }
