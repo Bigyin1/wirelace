@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/Bigyin1/wirelace/compare/v0.2.0...v0.3.0) - 2026-12-16
+
+### ⚠️ Breaking changes
+
+- Move flat style settings into sections of `wirelace.toml`. For example, replace `instance-commas = "leading"` in `[fmt]` with `commas = "leading"` in `[fmt.instances]`. The [migration table](https://bigyin1.github.io/wirelace/sections/) lists the new keys.
+- The `wirelace` profile now keeps manual line breaks in concatenations. Use `concat-layout = "compact"` in `[fmt.lists]` to join short rows. Without a profile the default remains compact.
+- Alignment changes may affect `wirelace --check`. Preview the changes with `wirelace --diff rtl/` before reformatting.
+
+### ✨ Added
+
+- Choose profiles and formatting options per directory or file with ordered `[[fmt.overrides]]` rules. Inspect the resolved TOML with `wirelace --show-config rtl/bridge.sv`. Editors can select the same rules using `wirelace --stdin-filename rtl/bridge.sv -`.
+- Align matching operators in adjacent RTL expressions, decimal indices on dotted fields, part selects, ternary expressions and immediate assertions. Adjust alignment for structure members, modports and closing parentheses on named connections.
+- [Try WireLace in the browser](https://bigyin1.github.io/wirelace/playground/) or [search the examples](https://bigyin1.github.io/wirelace/gallery/) by option, syntax or topic.
+
+### 🐛 Fixed
+
+- Keep macro connections, typedefs and parameters inside their comment groups and format items in explicit generate regions.
+- Align mixed assignment operators on the equals sign and align concatenation values after leading commas.
+- Keep wrapped macro arguments, trailing separators and nested concatenations stable across formatting passes.
+
+Install with `python -m pip install --upgrade wirelace==0.3.0` or download a native archive below and verify it against `SHA256SUMS`.
+
 ## [0.2.0](https://github.com/Bigyin1/wirelace/compare/v0.1.0...v0.2.0) - 2026-12-16
 
 ### ✨ Added
