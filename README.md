@@ -85,7 +85,18 @@ order. Omitting `profile` preserves the usual defaults.
 [fmt]
 profile = "wirelace"
 width = 120
+
+[fmt.instances]
+close-max-pad = 16
+
+[fmt.expressions]
+align-indices = false
 ```
+
+Keep general settings in `[fmt]`. Move any old flat style keys to the
+[corresponding sections](docs/formatter.md#project-options) before running
+WireLace. The CLI reports a suggested replacement for each obsolete key.
+Use the same sections below `[[fmt.overrides]]` for path-specific settings.
 
 Try a profile with `wirelace --config examples/wirelace.toml --diff top.sv`.
 

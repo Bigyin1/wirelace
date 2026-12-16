@@ -139,6 +139,7 @@ fn layout(tree: &SyntaxTree, options: &Options) -> Layout {
         indent: options.indent,
         max_pad: options.max_pad,
         expression_pad: options.expression_pad(),
+        close_pad: options.instance_close_max_pad,
         region_alignment: options.region_alignment,
         newline: if crlf { "\r\n" } else { "\n" },
     }

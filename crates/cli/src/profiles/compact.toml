@@ -1,7 +1,23 @@
-instance-commas = "trailing"
-instance-alignment = "none"
-pad-empty-connections = false
 max-pad = 0
-infer-regions = "never"
+
+[instances]
+commas = "trailing"
+alignment = "none"
+pad-empty-connections = false
+
+[regions]
+infer = "never"
+
+[statements]
 single-statement = "compact"
+
+[lists]
 pattern-alignment = "none"
+
+[declarations]
+align-struct-members = false
+align-modport-commas = false
+
+[expressions]
+align-indices = false
+inline-ternary-alignment = "none"

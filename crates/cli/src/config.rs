@@ -59,11 +59,93 @@ impl Profile {
     }
 }
 
+// Convert each layer separately. A later rule replaces only the keys it
+// names, even if it shares a section with a profile or an earlier rule.
+const KEYS: &[(&str, &str, &str)] = &[
+    ("regions", "infer", "infer-regions"),
+    ("regions", "alignment", "region-alignment"),
+    ("declarations", "align-semicolons", "align-semicolons"),
+    ("declarations", "align-port-commas", "align-port-commas"),
+    (
+        "declarations",
+        "align-parameter-commas",
+        "align-parameter-commas",
+    ),
+    (
+        "declarations",
+        "align-struct-members",
+        "align-struct-members",
+    ),
+    (
+        "declarations",
+        "align-modport-commas",
+        "align-modport-commas",
+    ),
+    ("instances", "commas", "instance-commas"),
+    ("instances", "alignment", "instance-alignment"),
+    (
+        "instances",
+        "pad-empty-connections",
+        "pad-empty-connections",
+    ),
+    ("instances", "close-max-pad", "instance-close-max-pad"),
+    ("expressions", "max-pad", "expression-max-pad"),
+    ("expressions", "align-operators", "align-operators"),
+    ("expressions", "align-indices", "align-indices"),
+    ("expressions", "ternary-alignment", "ternary-alignment"),
+    (
+        "expressions",
+        "inline-ternary-alignment",
+        "inline-ternary-alignment",
+    ),
+    ("statements", "single-statement", "single-statement"),
+    ("statements", "case-alignment", "case-alignment"),
+    ("lists", "concat-layout", "concat-layout"),
+    ("lists", "pattern-layout", "pattern-layout"),
+    ("lists", "pattern-alignment", "pattern-alignment"),
+    ("lists", "align-pattern-commas", "align-pattern-commas"),
+];
+
+fn flatten(input: toml::Table) -> io::Result<toml::Table> {
+    let mut result = toml::Table::new();
+    for (name, value) in input {
+        if matches!(name.as_str(), "indent" | "width" | "max-pad") {
+            result.insert(name, value);
+            continue;
+        }
+        if let Some((group, key, _)) = KEYS.iter().find(|(_, _, old)| *old == name) {
+            return Err(io::Error::other(format!(
+                "unknown key `{name}`, use `{group}.{key}` instead"
+            )));
+        }
+        if !KEYS.iter().any(|(group, _, _)| *group == name) {
+            return Err(io::Error::other(format!("unknown setting `{name}`")));
+        }
+        let toml::Value::Table(section) = value else {
+            return Err(io::Error::other(format!("expected a table for `{name}`")));
+        };
+        for (field, value) in section {
+            let Some((_, _, option)) = KEYS
+                .iter()
+                .find(|(group, key, _)| *group == name && *key == field)
+            else {
+                return Err(io::Error::other(format!(
+                    "unknown setting `{name}.{field}`"
+                )));
+            };
+            result.insert((*option).into(), value);
+        }
+    }
+    Ok(result)
+}
+
 impl Layer {
     fn resolve(&self) -> io::Result<Options> {
         let mut fields: toml::Table = match self.profile {
             None => toml::Table::new(),
-            Some(profile) => toml::from_str(profile.settings()).map_err(io::Error::other)?,
+            Some(profile) => {
+                flatten(toml::from_str(profile.settings()).map_err(io::Error::other)?)?
+            }
         };
         fields.extend(self.fields.clone());
         fields.try_into().map_err(io::Error::other)
@@ -88,8 +170,9 @@ struct Rule {
 }
 
 impl Rule {
-    fn compile(rule: Override) -> io::Result<Self> {
+    fn compile(mut rule: Override) -> io::Result<Self> {
         // Check even rules that match no input, before any file is written.
+        rule.settings.fields = flatten(rule.settings.fields)?;
         rule.settings.resolve()?;
         if rule.files.is_empty() {
             return Err(io::Error::other("files must contain at least one pattern"));
@@ -152,7 +235,8 @@ impl Config {
             .map_err(|e| error::io(&path, e))
     }
 
-    fn compile(settings: Settings, cwd: PathBuf, root: Option<PathBuf>) -> io::Result<Self> {
+    fn compile(mut settings: Settings, cwd: PathBuf, root: Option<PathBuf>) -> io::Result<Self> {
+        settings.base.fields = flatten(settings.base.fields)?;
         let rules = settings
             .overrides
             .into_iter()
@@ -245,10 +329,87 @@ mod tests {
     fn both_templates_use_formatter_defaults() {
         for template in [crate::config_template(), crate::FULL_CONFIG.to_owned()] {
             let config: Manifest = toml::from_str(&template).unwrap();
-            let options = config.fmt.base.resolve().unwrap();
-            assert_eq!(options, Options::default());
             assert!(config.fmt.exclude.is_empty());
             assert!(config.fmt.overrides.is_empty());
+            let options = Config::compile(config.fmt, PathBuf::new(), None)
+                .unwrap()
+                .options;
+            assert_eq!(options, Options::default());
+        }
+    }
+
+    fn compile(source: &str) -> io::Result<Config> {
+        let manifest: Manifest = toml::from_str(source).unwrap();
+        Config::compile(manifest.fmt, "project".into(), Some("project".into()))
+    }
+
+    #[test]
+    fn reject_flat_or_misplaced_options_even_in_unmatched_rules() {
+        for (section, key, old) in KEYS {
+            for prefix in ["[fmt]", "[[fmt.overrides]]\nfiles = ['unused']"] {
+                let err = compile(&format!("{prefix}\n{old} = false")).err().unwrap();
+                assert!(
+                    err.to_string().contains(&format!("{section}.{key}")),
+                    "{err}"
+                );
+            }
+        }
+        for bad in [
+            "regions = false",
+            "regions.commas = 'auto'",
+            "instances.exclude = []",
+            "lists.profile = 'compact'",
+        ] {
+            assert!(compile(&format!("[fmt]\n{bad}")).is_err());
+        }
+    }
+
+    #[test]
+    fn override_individual_fields_within_a_section() {
+        let mut config = compile(
+            r#"
+[fmt]
+profile = "wirelace"
+[fmt.expressions]
+align-indices = false
+[[fmt.overrides]]
+files = ["rtl"]
+[fmt.overrides.expressions]
+max-pad = 0
+[[fmt.overrides]]
+files = ["rtl/top.sv"]
+[fmt.overrides.expressions]
+align-indices = true
+[fmt.overrides.instances]
+close-max-pad = 0
+"#,
+        )
+        .unwrap();
+        let top = config.options_for(Path::new("rtl/top.sv")).unwrap();
+        assert_eq!(top.expression_max_pad, Some(0));
+        assert_eq!(top.instance_close_max_pad, Some(0));
+        assert!(top.align_operators && top.align_indices);
+        let other = config.options_for(Path::new("rtl/other.sv")).unwrap();
+        assert!(!other.align_indices);
+        assert_eq!(other.instance_close_max_pad, None);
+        assert_eq!(config.options.expression_max_pad, Some(32));
+    }
+
+    #[test]
+    fn rtl_columns_are_opt_in_for_other_profiles() {
+        for name in ["wirelace", "lowrisc", "preserve", "compact"] {
+            let options = compile(&format!("[fmt]\nprofile = '{name}'"))
+                .unwrap()
+                .options;
+            let enabled = name == "wirelace";
+            assert_eq!(options.align_struct_members, enabled);
+            assert_eq!(options.align_modport_commas, enabled);
+            assert_eq!(options.align_indices, enabled);
+            assert_eq!(
+                options.inline_ternary_alignment != wirelace_fmt::TernaryAlignment::None,
+                enabled
+            );
+            assert_eq!(options.instance_close_max_pad, None);
         }
     }
 }

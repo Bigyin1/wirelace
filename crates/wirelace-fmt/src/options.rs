@@ -113,6 +113,16 @@ pub struct Options {
     pub ternary_alignment: TernaryAlignment,
     /// Align matching binary operators across adjacent single-line rows.
     pub align_operators: bool,
+    /// Right-align decimal indices on repeated references to the same array.
+    pub align_indices: bool,
+    /// Apply declaration columns to simple record members.
+    pub align_struct_members: bool,
+    /// Align commas on simple modport rows.
+    pub align_modport_commas: bool,
+    /// Maximum additional spaces before a closing connection parenthesis.
+    pub instance_close_max_pad: Option<usize>,
+    /// Columns shared by neighboring single multiplexers.
+    pub inline_ternary_alignment: TernaryAlignment,
     /// Line breaks in concatenations.
     pub concat_layout: ListLayout,
     /// Line breaks in assignment patterns.
@@ -140,6 +150,11 @@ impl Default for Options {
             single_statement: SingleStatement::Preserve,
             case_alignment: CaseAlignment::None,
             align_operators: false,
+            align_indices: true,
+            align_struct_members: true,
+            align_modport_commas: true,
+            instance_close_max_pad: None,
+            inline_ternary_alignment: TernaryAlignment::Both,
             ternary_alignment: TernaryAlignment::None,
             concat_layout: ListLayout::Compact,
             pattern_layout: ListLayout::Compact,
@@ -149,6 +164,12 @@ impl Default for Options {
 }
 
 impl Options {
+    pub(crate) fn case_expressions(&self) -> bool {
+        self.align_operators
+            || self.align_indices
+            || self.inline_ternary_alignment != TernaryAlignment::None
+    }
+
     pub(crate) fn expression_pad(&self) -> usize {
         self.expression_max_pad.unwrap_or(self.max_pad)
     }

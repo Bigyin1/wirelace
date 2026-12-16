@@ -1,7 +1,20 @@
-instance-commas = "trailing"
-instance-alignment = "open"
+[instances]
+commas = "trailing"
+alignment = "open"
 pad-empty-connections = false
+
+[declarations]
 align-semicolons = false
 align-port-commas = false
-infer-regions = "never"
+align-struct-members = false
+align-modport-commas = false
+
+[regions]
+infer = "never"
+
+[statements]
 single-statement = "compact"
+
+[expressions]
+align-indices = false
+inline-ternary-alignment = "none"

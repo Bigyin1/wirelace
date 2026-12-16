@@ -50,6 +50,7 @@ pub(crate) enum Column {
     BaseType,
     /// Three marks per dimension: after '[', after ':', before ']'.
     Packed(usize),
+    TargetIndex(u16, u32),
     TargetSlice(Slice),
     /// The column a rule numbered, left to right.
     At(usize),
@@ -59,6 +60,7 @@ pub(crate) enum Column {
     Semicolon,
     Initializer(Operator),
     Binary(Operator),
+    ValueIndex(u16, u32),
     ValueSlice(Slice),
     PortComma,
     ValueComma,
@@ -68,6 +70,16 @@ pub(crate) enum Column {
 }
 
 impl Column {
+    // All arrays share the same column per dimension. Check their identities
+    // locally rather than scanning the table once per distinct signal name.
+    fn key(self) -> Self {
+        match self {
+            Self::TargetIndex(slot, _) => Self::TargetIndex(slot, 0),
+            Self::ValueIndex(slot, _) => Self::ValueIndex(slot, 0),
+            _ => self,
+        }
+    }
+
     pub(crate) fn operator(self) -> bool {
         matches!(
             self,
@@ -75,6 +87,8 @@ impl Column {
                 | Self::AssertionElse(_)
                 | Self::Initializer(_)
                 | Self::Binary(_)
+                | Self::TargetIndex(..)
+                | Self::ValueIndex(..)
                 | Self::TargetSlice(_)
                 | Self::ValueSlice(_)
         )
@@ -88,6 +102,7 @@ pub(crate) enum Padding {
     Normal,
     Expression,
     Declaration,
+    Record,
     Unlimited,
 }
 
@@ -97,7 +112,9 @@ impl Padding {
             Self::Unlimited => usize::MAX,
             _ if column == Column::IfHeader && max_pad != 0 => usize::MAX,
             // A port's default value still uses the ordinary limit for `=`.
-            Self::Declaration if column != Column::At(2) => max_pad.saturating_mul(2),
+            Self::Declaration | Self::Record if column != Column::At(2) => {
+                max_pad.saturating_mul(2)
+            }
             _ => max_pad,
         }
     }
@@ -173,7 +190,9 @@ pub(crate) fn align(
     cells.retain(|cell| {
         // Only a comma ending a printed row can be a column. Never pad
         // commas between entries packed together on one line.
-        if cell.index == Column::ValueComma {
+        if cell.index == Column::ValueComma
+            || (cell.index == Column::PortComma && !matches!(cell.padding, Padding::Declaration))
+        {
             return out[cell.offset..].strip_prefix(',').is_some_and(|rest| {
                 let next = rest.trim_start_matches([' ', '\t']);
                 next.starts_with(['\r', '\n']) || next.starts_with("//")
@@ -192,6 +211,7 @@ pub(crate) fn align(
             width: layout.width,
             max_pad: layout.max_pad,
             expression_pad: layout.expression_pad,
+            close_pad: layout.close_pad,
         };
         // A wrapped branch or an intervening comment breaks an inline chain.
         if matches!(
@@ -233,6 +253,7 @@ struct Text<'a> {
     /// Base limit before applying the table's padding policy.
     max_pad: usize,
     expression_pad: usize,
+    close_pad: Option<usize>,
 }
 
 fn line_width(text: &str) -> usize {
@@ -434,7 +455,7 @@ fn packed_start(row: &[Cell], pads: &[usize]) -> Option<usize> {
 fn targets(rows: &[&[Cell]], text: &Text, packed: bool, operators: bool) -> Vec<Vec<usize>> {
     let mut indices: Vec<Column> = rows
         .iter()
-        .flat_map(|row| row.iter().map(|cell| cell.index))
+        .flat_map(|row| row.iter().map(|cell| cell.index.key()))
         .collect();
     indices.sort_unstable();
     indices.dedup();
@@ -468,12 +489,12 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool, operators: bool) -> Vec<
         );
         let local = terminator || dimension || operator;
         let grouped_names = max_pad != 0
-            && matches!(padding, Padding::Declaration)
+            && matches!(padding, Padding::Declaration | Padding::Record)
             && matches!(index, Column::At(0 | 1));
         // The rows with a cell in the column, where it is, and where it ends.
         let ends: Vec<(usize, usize, usize)> = (rows.iter().zip(&shifts).enumerate())
             .filter_map(|(row_at, (row, shift))| {
-                let at = row.iter().position(|cell| cell.index == index)?;
+                let at = row.iter().position(|cell| cell.index.key() == index)?;
                 // Each end one further right, the space after it, so that an
                 // empty cell's needs no column left of the line.
                 let space = usize::from(!row[at].empty);
@@ -482,7 +503,9 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool, operators: bool) -> Vec<
                 let end = match index {
                     // Outside comment groups only ports align the start of their ranges.
                     Column::BaseType
-                        if row[at].region == 0 && row[0].index != Column::Direction =>
+                        if row[at].region == 0
+                            && !matches!(padding, Padding::Record)
+                            && row[0].index != Column::Direction =>
                     {
                         return None;
                     }
@@ -492,6 +515,14 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool, operators: bool) -> Vec<
                             return None;
                         }
                         next.column
+                    }
+                    Column::TargetIndex(..) | Column::ValueIndex(..) => {
+                        let cell = &row[at];
+                        cell.column
+                            + text.out[cell.offset..]
+                                .bytes()
+                                .take_while(u8::is_ascii_digit)
+                                .count()
                     }
                     Column::PortComma if row[0].index != Column::Direction => return None,
                     Column::ClosingParen if row[0].index != Column::At(0) => return None,
@@ -504,7 +535,9 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool, operators: bool) -> Vec<
                 ))
             })
             .collect();
-        let limit = if operator {
+        let limit = if index == Column::ClosingParen {
+            text.close_pad.unwrap_or(usize::MAX)
+        } else if operator || ternary {
             if matches!(index, Column::Initializer(_)) {
                 text.max_pad
             } else {
@@ -533,8 +566,14 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool, operators: bool) -> Vec<
                 }
                 // Align bounds only when their opening brackets or colons
                 // line up, including after a change of type or signedness.
-                if matches!(index, Column::Packed(_)) {
+                if matches!(
+                    index,
+                    Column::Packed(_) | Column::TargetIndex(..) | Column::ValueIndex(..)
+                ) {
                     let (first, pos, _) = ends[from];
+                    if rows[row_at][at].index != rows[first][pos].index {
+                        break;
+                    }
                     if rows[row_at][at].column + shifts[row_at]
                         != rows[first][pos].column + shifts[first]
                     {
@@ -543,7 +582,9 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool, operators: bool) -> Vec<
                 }
                 let row = rows[row_at];
                 let empty = row[at].empty;
-                let measured = if grouped_names && row[at].region != 0 {
+                let measured = if grouped_names
+                    && (row[at].region != 0 || matches!(padding, Padding::Record))
+                {
                     packed_start(&row[..at], &row_pads[row_at]).unwrap_or(end)
                 } else {
                     end

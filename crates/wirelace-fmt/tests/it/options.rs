@@ -195,7 +195,7 @@ assign some  = a  ? b : c;
 assign some2 = a  ? bb : c;
 endmodule";
     let options = Options {
-        ternary_alignment: TernaryAlignment::Both,
+        inline_ternary_alignment: TernaryAlignment::Both,
         ..Options::default()
     };
     assert_eq!(
@@ -210,13 +210,19 @@ endmodule\n"
     let question = formatted(
         source,
         Options {
-            ternary_alignment: TernaryAlignment::Question,
+            inline_ternary_alignment: TernaryAlignment::Question,
             ..options
         },
     );
     assert!(question.contains("aa ? other :\n                 (some3 | some4);"));
     assert!(question.contains("some  = a  ? b : c;"));
-    let plain = formatted(source, Options::default());
+    let plain = formatted(
+        source,
+        Options {
+            inline_ternary_alignment: TernaryAlignment::None,
+            ..Options::default()
+        },
+    );
     assert!(plain.contains("some  = a ? b : c;"));
     assert_eq!(
         formatted(
@@ -240,7 +246,7 @@ end endmodule";
     let text = formatted(
         source,
         Options {
-            ternary_alignment: TernaryAlignment::Both,
+            inline_ternary_alignment: TernaryAlignment::Both,
             ..Options::default()
         },
     );
@@ -272,7 +278,7 @@ endmodule";
         source,
         Options {
             width: 36,
-            ternary_alignment: TernaryAlignment::Both,
+            inline_ternary_alignment: TernaryAlignment::Both,
             ..Options::default()
         },
     );

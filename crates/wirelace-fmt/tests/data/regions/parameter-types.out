@@ -22,8 +22,8 @@ interface bus_if;
       localparam command_t ResetCmd = READ;
     // Payload
       typedef struct packed {
-        command_t cmd;
-        logic     valid;
+        command_t cmd   ;
+        logic     valid ;
       } req_t;
   req_t request;
 endinterface

@@ -6,6 +6,8 @@ Start with a profile and keep only the exceptions in your project file.
 [fmt]
 profile = "wirelace"
 width = 120
+
+[fmt.declarations]
 align-parameter-commas = false
 ```
 

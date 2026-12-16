@@ -17,15 +17,15 @@ package p;
 `endif
   } access_e;
   typedef struct packed {
-    logic [2:0] field;
-    opcode_e    op;
+    logic [2:0] field ;
+    opcode_e    op    ;
     struct packed {
       logic a;
     } inner;
   } baz_t;
   typedef union packed {
-    logic [7:0] raw;
-    byte_t      b;
+    logic [7:0] raw ;
+    byte_t      b   ;
   } u_t;
 endpackage
 class c;
