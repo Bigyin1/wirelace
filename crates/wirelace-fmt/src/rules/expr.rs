@@ -518,7 +518,7 @@ impl Chain {
 
 /// The operator family used for layout. Additive and multiplicative
 /// chains can mix operators of the same precedence.
-fn operator(expr: &SyntaxNode) -> Option<SyntaxKind> {
+pub(super) fn operator(expr: &SyntaxNode) -> Option<SyntaxKind> {
     match &significant_children(expr)[..] {
         [
             NodeOrToken::Node(_),
@@ -534,7 +534,7 @@ fn operator(expr: &SyntaxNode) -> Option<SyntaxKind> {
 }
 
 /// The operands of a binary expression and the operator between them.
-fn link(expr: &SyntaxNode) -> (SyntaxNode, SyntaxToken, SyntaxNode) {
+pub(super) fn link(expr: &SyntaxNode) -> (SyntaxNode, SyntaxToken, SyntaxNode) {
     match &significant_children(expr)[..] {
         [
             NodeOrToken::Node(lhs),

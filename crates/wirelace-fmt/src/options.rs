@@ -109,6 +109,8 @@ pub struct Options {
     pub single_statement: SingleStatement,
     /// Align one-line case items by body or colon.
     pub case_alignment: CaseAlignment,
+    /// Align matching binary operators across adjacent single-line rows.
+    pub align_operators: bool,
     /// Align operators in multiline conditional chains.
     pub ternary_alignment: TernaryAlignment,
     /// Line breaks in concatenations.
@@ -137,6 +139,7 @@ impl Default for Options {
             region_alignment: RegionAlignment::Siblings,
             single_statement: SingleStatement::Preserve,
             case_alignment: CaseAlignment::None,
+            align_operators: false,
             ternary_alignment: TernaryAlignment::None,
             concat_layout: ListLayout::Compact,
             pattern_layout: ListLayout::Compact,

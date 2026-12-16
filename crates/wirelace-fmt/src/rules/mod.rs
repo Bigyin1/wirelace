@@ -18,6 +18,7 @@ mod expr;
 mod header;
 mod items;
 mod list;
+mod operators;
 mod preproc;
 mod stmt;
 
@@ -87,6 +88,7 @@ fn write_with_comments<'a>(
         verbatim_ranges: find_boundaries.then(Vec::new),
         unformatted: Vec::new(),
         tight: false,
+        operators: operators::Marks::default(),
     };
     let doc = writer.source_file(root);
     debug_assert!(
@@ -109,6 +111,7 @@ struct Writer<'a> {
     /// no space; nothing breaks there either, which [`Writer::tightly`]
     /// leaves to the printer.
     tight: bool,
+    operators: operators::Marks,
 }
 
 impl Writer<'_> {
@@ -141,6 +144,19 @@ impl Writer<'_> {
 
     /// `node` without the comments around it.
     fn layout(&mut self, node: &SyntaxNode) -> Doc {
+        let marked = node.kind() != PAREN_EXPR && self.mark_operators(node);
+        let doc = self.layout_node(node);
+        doc.operator_row(marked)
+    }
+
+    fn mark_operators(&mut self, node: &SyntaxNode) -> bool {
+        self.options.align_operators
+            && self.options.expression_pad() != 0
+            && !self.tight
+            && self.operators.row(node)
+    }
+
+    fn layout_node(&mut self, node: &SyntaxNode) -> Doc {
         match node.kind() {
             // An attribute on a design unit goes on a line of its own, as the
             // corpus has every one, but one on a prototype stays on its line.
@@ -286,7 +302,13 @@ impl Writer<'_> {
 
     fn token_text(&self, token: &SyntaxToken) -> Doc {
         let at = usize::from(token.text_range().start());
-        self.regions.close_before(at, Doc::token(token.text()))
+        let doc = Doc::token(token.text());
+        let doc = if self.options.align_operators {
+            self.operators.token(at, doc)
+        } else {
+            doc
+        };
+        self.regions.close_before(at, doc)
     }
 
     /// `node` as it was read, because no rule lays it out.

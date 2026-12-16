@@ -1,4 +1,9 @@
 module arbiter;
+assign can_read = valid && ready && enable;
+assign can_write = pending && grant_i && write_en;
+assign busy_next = (valid && ready) || flush;
+
+
 assign busy_o = locked |
 pending_write_request |
 read_active;

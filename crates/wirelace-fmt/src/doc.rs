@@ -75,6 +75,10 @@ pub(crate) enum Doc {
     BreakCell(usize),
     /// A declaration or connection cell with a specific alignment rule.
     Mark(Column),
+    /// Optional operator cells belong to the enclosing row, even when a
+    /// binary chain creates an inner table for its own line breaks.
+    BeginOperators,
+    EndOperators,
     /// A comment that ends its line, which no group measures: it may pass
     /// the width, since breaking the code before it would not shorten it.
     /// It starts the last column of the innermost enclosing table.
@@ -90,6 +94,14 @@ pub(crate) enum Doc {
 impl Doc {
     pub(crate) fn text(text: impl Into<String>) -> Doc {
         Doc::Text(text.into())
+    }
+
+    pub(crate) fn operator_row(self, marked: bool) -> Doc {
+        if marked {
+            Doc::concat([Doc::BeginOperators, self, Doc::EndOperators])
+        } else {
+            self
+        }
     }
 
     pub(crate) fn group(doc: Doc) -> Doc {
@@ -322,6 +334,12 @@ impl<'a> Command<'a> {
     }
 }
 
+struct OperatorRow {
+    line: usize,
+    start: usize,
+    table: Option<(usize, Padding)>,
+}
+
 struct Printer {
     layout: Layout,
     out: String,
@@ -346,6 +364,7 @@ struct Printer {
     /// to start past half of it.
     cramped: bool,
     cells: Vec<Cell>,
+    operator_rows: Vec<OperatorRow>,
     /// The cells that end at the start of the line not yet written, each
     /// with nothing in it.
     leading: Vec<(usize, Padding, Column)>,
@@ -374,6 +393,7 @@ impl Printer {
             anchor: None,
             cramped: false,
             cells: Vec::new(),
+            operator_rows: Vec::new(),
             leading: Vec::new(),
             continuations: Vec::new(),
             comments: Vec::new(),
@@ -490,6 +510,32 @@ impl Printer {
                             }
                         }
                     }
+                }
+                Doc::BeginOperators => {
+                    let line = self.line
+                        + match self.gap {
+                            Gap::Lines { count, .. } => count,
+                            _ => 0,
+                        };
+                    self.operator_rows.push(OperatorRow {
+                        line,
+                        start: self.cells.len(),
+                        table: command.table,
+                    });
+                }
+                Doc::EndOperators => {
+                    // A trial may start after the opening marker.
+                    if let Some(OperatorRow { line, start, .. }) = self.operator_rows.pop()
+                        && line != self.line
+                    {
+                        self.cells
+                            .extract_if(start.., |cell| cell.index.operator())
+                            .for_each(drop);
+                    }
+                }
+                Doc::Mark(index) if index.operator() => {
+                    let table = self.operator_rows.last().and_then(|row| row.table);
+                    self.cell(table, *index);
                 }
                 Doc::Mark(index) => self.cell(command.table, *index),
                 Doc::Cell(index) => self.cell(command.table, Column::At(*index)),
@@ -668,6 +714,8 @@ impl Printer {
                 Doc::SoftLine
                 | Doc::Cell(_)
                 | Doc::BreakCell(_)
+                | Doc::BeginOperators
+                | Doc::EndOperators
                 | Doc::Mark(_)
                 | Doc::Trailing(_) => continue,
                 Doc::ExprLine => return mode == Mode::Break,

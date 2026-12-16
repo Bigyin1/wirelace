@@ -1,4 +1,5 @@
 expression-max-pad = 32
+align-operators = true
 align-parameter-commas = true
 align-pattern-commas = true
 pattern-layout = "vertical"

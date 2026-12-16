@@ -306,7 +306,9 @@ impl Writer<'_> {
                 NodeOrToken::Node(item) if skipped(item) => None,
                 NodeOrToken::Node(item)
                     if item.kind() == CASE_ITEM
-                        && self.options.case_alignment != crate::CaseAlignment::None
+                        && (self.options.case_alignment != crate::CaseAlignment::None
+                            || (self.options.align_operators
+                                && self.options.expression_pad() != 0))
                         && item.children_with_tokens().any(|it| it.kind() == COLON)
                         && item.last_child().is_some_and(|body| {
                             !matches!(body.kind(), BLOCK | IF_STMT) && !skipped(&body)
