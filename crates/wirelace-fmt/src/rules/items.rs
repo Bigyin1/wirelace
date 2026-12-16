@@ -55,8 +55,8 @@ impl Writer<'_> {
         Doc::concat([header, rest])
     }
 
-    /// `specify` or `table`, what it holds indented below, and `endspecify`
-    /// or `endtable`.
+    /// Indent the items between the opening and closing keywords of a
+    /// `generate`, `specify` or `table` block.
     pub(super) fn keyword_block(&mut self, block: &SyntaxNode) -> Doc {
         let children = significant_children(block);
         match &children[..] {
