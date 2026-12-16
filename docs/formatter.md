@@ -258,6 +258,27 @@ We take the second, and the first only where the second cannot fit.
   if it was written with one, `.data_t(nib_t [N-1:0])`, as a declaration's
   type has it. It parses as a part-select, which takes none, and only the
   name's declaration, which the formatter does not read, says it is a type.
+- **Adjacent one-line expressions** can align their outer logical, bitwise
+  and comparison operators. The `wirelace` profile enables
+  `align-operators = true`. The default is `false`. A group requires the same
+  operator and operand count. Only adjacent assignments, inline conditions,
+  case arms, initialized variables, parameters and enum values participate.
+  Line breaks, standalone comments and different expressions separate groups.
+  Use `expression-max-pad = 0` to disable this padding.
+
+  ```systemverilog
+  assign take_aw = aw_valid && addr_ready && !addr_fifo_full;
+  assign take_w  = w_valid  && data_ready && !data_fifo_full;
+  assign take_b  = b_valid  && resp_ready && !resp_fifo_full;
+
+  assign irq_rx  = rx_pending    & rx_enable;
+  assign irq_tx  = tx_done       & tx_enable;
+  assign irq_err = error_pending & error_enable;
+
+  assign wake_rx = (rx_valid && rx_ready) || timeout;
+  assign wake_tx = (tx_req && tx_grant)   || retry;
+  ```
+
 - **Binary expressions keep explicit line breaks** before and after
   operators. New breaks follow the first explicit break in the chain.
   With no explicit break they go after the operator. Each row keeps its operands

@@ -133,7 +133,9 @@ impl Writer<'_> {
             ],
             None => groups.for_statement(then, branch),
         };
-        let header = Doc::concat([self.spaced(keywords), Doc::Space, self.node(condition)]);
+        let marked = self.mark_operators(condition);
+        let header = Doc::concat([self.spaced(keywords), Doc::Space, self.node(condition)])
+            .operator_row(marked);
         let mut docs = vec![self.if_arm(header, then, first)];
         if let Some((keyword, branch)) = otherwise {
             let shares = is_unlabelled_block(then) || then.kind() == CONSTRAINT_BLOCK;
@@ -166,13 +168,23 @@ impl Writer<'_> {
         {
             return self.inline_arm(header, body, group, false);
         }
+        // A block or an expanded arm shares assignment columns across
+        // lines. Its header must never split the body table.
+        let header_group = group.filter(|_| {
+            self.options.align_operators
+                && body.kind() == EXPR_STMT
+                && !expanded(body, self.options.single_statement)
+                && !self.comments.breaks_before(body)
+        });
         let body = self.if_body(body, group);
-        Doc::concat([table_rows(header, None), body])
+        Doc::concat([table_rows(header, header_group), body])
     }
 
     fn inline_arm(&mut self, header: Doc, body: &SyntaxNode, group: usize, align: bool) -> Doc {
         let header = if align {
             Doc::concat([header, Doc::Mark(Column::IfHeader)])
+        } else if self.options.align_operators {
+            header
         } else {
             table_rows(header, None)
         };
@@ -487,6 +499,9 @@ impl Writer<'_> {
         let body = self.body(body);
         let mark = Doc::Mark(Column::CaseLabel);
         let row = match style {
+            crate::CaseAlignment::None if self.options.align_operators => {
+                Doc::concat([label, colon, body])
+            }
             crate::CaseAlignment::None => return Doc::concat([label, colon, body]),
             crate::CaseAlignment::Body => Doc::concat([label, colon, mark, body]),
             crate::CaseAlignment::Colon => Doc::concat([label, mark, colon, body]),

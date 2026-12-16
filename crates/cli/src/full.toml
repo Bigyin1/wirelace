@@ -9,6 +9,9 @@ max-pad = 12
 # expression-max-pad = 32
 exclude = []
 
+# Line up identical binary chains across adjacent single-line rows.
+align-operators = false
+
 # Placement of movable commas in named parameter and port connections. auto | leading | trailing
 instance-commas = "auto"
 # Which parentheses to align for named connections. both | open | none

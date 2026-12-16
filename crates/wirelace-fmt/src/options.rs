@@ -111,6 +111,8 @@ pub struct Options {
     pub case_alignment: CaseAlignment,
     /// Align ternary operators in chains and adjacent assignments.
     pub ternary_alignment: TernaryAlignment,
+    /// Align matching binary operators across adjacent single-line rows.
+    pub align_operators: bool,
     /// Line breaks in concatenations.
     pub concat_layout: ListLayout,
     /// Line breaks in assignment patterns.
@@ -137,6 +139,7 @@ impl Default for Options {
             region_alignment: RegionAlignment::Siblings,
             single_statement: SingleStatement::Preserve,
             case_alignment: CaseAlignment::None,
+            align_operators: false,
             ternary_alignment: TernaryAlignment::None,
             concat_layout: ListLayout::Compact,
             pattern_layout: ListLayout::Compact,

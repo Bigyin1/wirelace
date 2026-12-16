@@ -19,9 +19,18 @@
 //! [`Doc::Table`]: crate::doc::Doc::Table
 //! [`Doc::Trailing`]: crate::doc::Doc::Trailing
 
+/// Only equal operators with the same number of operands share columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Operator {
+    pub kind: wirelace_syntax::SyntaxKind,
+    pub count: u16,
+    pub position: u16,
+}
+
 /// A column of a table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Column {
+    Condition(Operator),
     /// End of an inline `if`, `else if` or `else` header.
     IfHeader,
     CaseLabel,
@@ -37,11 +46,22 @@ pub(crate) enum Column {
     AssignmentQuestion,
     AssignmentColon,
     Semicolon,
+    Initializer(Operator),
+    Binary(Operator),
     PortComma,
     ValueComma,
     ClosingParen,
     /// A comment at the end of a line, after every other.
     Comment,
+}
+
+impl Column {
+    pub(crate) fn operator(self) -> bool {
+        matches!(
+            self,
+            Self::Condition(_) | Self::Initializer(_) | Self::Binary(_)
+        )
+    }
 }
 
 /// Signal and ANSI port declarations often mix scalars with long packed types.
@@ -159,7 +179,7 @@ pub(crate) fn align(
         // A wrapped branch or an intervening comment breaks an inline chain.
         if matches!(
             run[0].index,
-            Column::IfHeader | Column::CaseLabel | Column::Question
+            Column::Condition(_) | Column::IfHeader | Column::CaseLabel | Column::Question
         ) {
             for group in rows.chunk_by(|a, b| a[0].line + 1 == b[0].line) {
                 table(group, &text, &mut pads);
@@ -234,14 +254,26 @@ impl Text<'_> {
 /// on either side of it line up among themselves, and so do consecutive rows
 /// that cannot, so no row is left out of the columns around it.
 fn table(rows: &[&[Cell]], text: &Text, pads: &mut Vec<(usize, usize)>) {
-    let mut row_pads = targets(rows, text, true);
+    let mut packed = true;
+    let mut row_pads = targets(rows, text, packed, true);
     // Keep the name column when combining the widest bounds costs too much.
     if rows.iter().zip(&row_pads).any(|(row, pads)| {
         row.iter().zip(pads).any(|(cell, pad)| {
             matches!(cell.index, Column::BaseType | Column::Packed(_)) && *pad > 0
         }) && !complete(row, fitting(row, pads, text))
     }) {
-        row_pads = targets(rows, text, false);
+        packed = false;
+        row_pads = targets(rows, text, packed, true);
+    }
+    // Never sacrifice an existing column or force a break for an
+    // optional operator. Retry this table without those extra spaces.
+    if rows.iter().zip(&row_pads).any(|(row, pads)| {
+        row.iter()
+            .zip(pads)
+            .any(|(cell, pad)| cell.index.operator() && *pad > 0)
+            && !complete(row, fitting(row, pads, text))
+    }) {
+        row_pads = targets(rows, text, packed, false);
     }
     let cells: Vec<usize> = (rows.iter().zip(&row_pads))
         .map(|(row, row_pads)| fitting(row, row_pads, text))
@@ -382,7 +414,7 @@ fn packed_start(row: &[Cell], pads: &[usize]) -> Option<usize> {
 /// An empty cell joins the run it is in
 /// however far it ends from the others: its padding only indents its line,
 /// and without it what follows would stand in the empty cell's column.
-fn targets(rows: &[&[Cell]], text: &Text, packed: bool) -> Vec<Vec<usize>> {
+fn targets(rows: &[&[Cell]], text: &Text, packed: bool, operators: bool) -> Vec<Vec<usize>> {
     let mut indices: Vec<Column> = rows
         .iter()
         .flat_map(|row| row.iter().map(|cell| cell.index))
@@ -409,11 +441,15 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool) -> Vec<Vec<usize>> {
         if (!packed && dimension) || matches!(index, Column::Packed(n) if n % 3 == 2) {
             continue;
         }
+        let operator = index.operator();
+        if operator && !operators {
+            continue;
+        }
         let terminator = matches!(
             index,
             Column::Semicolon | Column::PortComma | Column::ValueComma
         );
-        let local = terminator || dimension;
+        let local = terminator || dimension || operator;
         let grouped_names = max_pad != 0
             && matches!(padding, Padding::Declaration)
             && matches!(index, Column::At(0 | 1));
@@ -451,9 +487,17 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool) -> Vec<Vec<usize>> {
                 ))
             })
             .collect();
-        let limit = padding
-            .limit(index, max_pad)
-            .saturating_sub(usize::from(terminator));
+        let limit = if operator {
+            if matches!(index, Column::Initializer(_)) {
+                text.max_pad
+            } else {
+                text.expression_pad
+            }
+        } else {
+            padding
+                .limit(index, max_pad)
+                .saturating_sub(usize::from(terminator))
+        };
         let mut from = 0;
         while from < ends.len() {
             // Actual target column and the span subject to the padding limit.
@@ -462,6 +506,12 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool) -> Vec<Vec<usize>> {
             let mut to = from;
             while let Some(&(row_at, at, end)) = ends.get(to) {
                 if local && rows[row_at][at].region != rows[ends[from].0][0].region {
+                    break;
+                }
+                if operator
+                    && to > from
+                    && rows[ends[to - 1].0][0].line + 1 != rows[row_at][at].line
+                {
                     break;
                 }
                 // Align bounds only when their opening brackets or colons
