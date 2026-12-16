@@ -1,0 +1,14 @@
+interface stream_if;
+logic valid,ready,last;
+logic [31:0] data;
+logic [3:0] keep;
+modport host(
+ // > Handshake
+ output valid,
+ input ready,
+ // > Payload
+ output data,
+ output keep,
+ output last
+);
+endinterface

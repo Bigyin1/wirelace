@@ -1,0 +1,8 @@
+module tracker;
+logic [7:0] issued_q;// requests sent
+logic [7:0] completed_q; // responses seen
+
+logic busy; // at least one request in flight
+logic overflow; // count wrapped
+initial $display("issued // completed");
+endmodule

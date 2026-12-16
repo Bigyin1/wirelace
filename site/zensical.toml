@@ -10,9 +10,27 @@ extra_css = ["assets/wirelace.css"]
 nav = [
   { "Overview" = "index.md" },
   { "Getting started" = "start.md" },
-  { "Profiles" = "profiles.md" },
-  { "Example gallery" = "gallery.md" },
-  { "Command and style reference" = "reference.md" },
+  { "Configuration" = [
+    { "wirelace.toml" = "configuration.md" },
+    { "Profiles" = "profiles.md" },
+    { "Settings by path" = "paths.md" },
+    { "Moving to sections" = "sections.md" },
+  ] },
+  { "Examples" = [
+    { "All examples" = "gallery.md" },
+    { "Modules and design units" = "examples/basics.md" },
+    { "Declarations and types" = "examples/declarations.md" },
+    { "Ports and interfaces" = "examples/interfaces.md" },
+    { "Instances and connections" = "examples/instances.md" },
+    { "Statements and control flow" = "examples/statements.md" },
+    { "Expressions and lists" = "examples/expressions.md" },
+    { "Operators and checks" = "examples/operators.md" },
+    { "Comments and directives" = "examples/source.md" },
+  ] },
+  { "Reference" = [
+    { "Command line" = "reference.md" },
+    { "Formatting rules" = "style.md" },
+  ] },
 ]
 
 [project.theme]

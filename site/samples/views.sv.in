@@ -1,0 +1,10 @@
+package views_pkg;
+typedef union packed {
+logic [31:0] word;
+logic [3:0][7:0] bytes;
+} data_t;
+
+function automatic logic [7:0] low_byte(input data_t value);
+return value.bytes[0];
+endfunction
+endpackage

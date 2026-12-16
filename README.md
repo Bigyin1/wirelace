@@ -119,7 +119,7 @@ With Rust and [uv](https://docs.astral.sh/uv/) installed, run
 `bash scripts/site.sh` to build the Zensical site in `site/build/`.
 Use `bash scripts/site.sh serve` to preview it locally. The script runs each
 sample through the built CLI and checks the result with a second pass.
-Edit `site/samples/`, `site/gallery.md` and `site/profiles.md` for examples
+Edit `site/samples/`, `site/examples.txt` and `site/profiles.md` for examples
 and regenerate after changing the formatter. Pull requests build the site.
 GitHub Actions deploys the site from `main` to GitHub Pages.
 

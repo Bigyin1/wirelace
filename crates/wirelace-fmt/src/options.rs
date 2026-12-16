@@ -109,7 +109,7 @@ pub struct Options {
     pub single_statement: SingleStatement,
     /// Align one-line case items by body or colon.
     pub case_alignment: CaseAlignment,
-    /// Align ternary operators in chains and adjacent assignments.
+    /// Align ternary operators in multiline chains.
     pub ternary_alignment: TernaryAlignment,
     /// Align matching binary operators across adjacent single-line rows.
     pub align_operators: bool,
@@ -121,7 +121,7 @@ pub struct Options {
     pub align_modport_commas: bool,
     /// Maximum additional spaces before a closing connection parenthesis.
     pub instance_close_max_pad: Option<usize>,
-    /// Columns shared by neighboring single multiplexers.
+    /// Align single ternaries in assignments, case arms and named connections.
     pub inline_ternary_alignment: TernaryAlignment,
     /// Line breaks in concatenations.
     pub concat_layout: ListLayout,
