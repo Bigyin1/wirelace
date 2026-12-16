@@ -1,16 +1,16 @@
-// Mixed operators share the same column at the same indentation.
+// Mixed operators align their equals signs at the same indentation.
 (* wirelace_regions *)
 module accumulators;
   // Updates
     always_comb begin
       if (clear_i)
-        total      = 0;
+        total       = 0;
       else if (add_i)
         total      += delta;
       else if (set_i)
         flags[idx] |= mask;
       else
-        x          >>>= 1;
+        x        >>>= 1;
 
       if (first) begin
         a          += 1;
@@ -18,14 +18,14 @@ module accumulators;
       end else if (second)
         long_count -= 2;
       else if (third) begin
-        b          = 0;
-        q          <<= 1;
+        b           = 0;
+        q         <<= 1;
       end else begin
         ctrl.mode  ^= bits;
       end
 
-      if (load_i) a      += delta;
-      if (set_i) status  |= mask;
+      if (load_i) a     += delta;
+      if (set_i) status |= mask;
       if (reset_i) value = 0;
 
       if (enable) begin
@@ -34,10 +34,10 @@ module accumulators;
         else
           flags     |= mask;
         if (reset_i) begin
-          accum     = 0;
+          accum      = 0;
           bits[idx] ^= 1;
         end else begin
-          v         >>= 1;
+          v        >>= 1;
         end
       end
     end

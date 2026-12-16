@@ -195,7 +195,7 @@ impl Writer<'_> {
             FOREACH_HEADER => self.foreach_header(node),
             CASE_STMT => self.case_stmt(node),
             CASE_ITEM => self.case_item(node),
-            ASSIGNMENT => self.assignment(node, None),
+            ASSIGNMENT => self.assignment(node, false),
             VAR_DECL | STRUCT_MEMBER => self.var_decl(node),
             TYPEDEF => self.typedef(node),
             ENUM_TYPE | STRUCT_TYPE | UNION_TYPE => self.body_type(node),

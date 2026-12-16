@@ -553,13 +553,52 @@ end endmodule"
                 )
             };
             let aligned = layout(4);
-            assert!(aligned.contains(&format!("x     {op} d;")), "{aligned}");
-            assert!(aligned.contains("y     |= f;"), "{aligned}");
-            for pad in [0, 3] {
+            let equals: Vec<_> = aligned.lines().filter_map(|line| line.find('=')).collect();
+            assert_eq!(equals, [12, 12, 12], "{aligned}");
+            let extra = 5 - op.len();
+            for pad in [0, extra - 1] {
                 let split = layout(pad);
                 assert!(split.contains(&format!("x {op} d;")), "{split}");
             }
         }
+    }
+
+    #[test]
+    fn assignment_padding_measures_the_equals_sign_and_respects_the_margin() {
+        let source = "module m; always_comb begin
+irq = x;
+irq |= y;
+irq <<= z;
+irq >>>= w;
+
+data = very_long_input_name;
+data |= mask;
+end endmodule";
+        let layout = |max_pad, width| {
+            format_with(
+                source,
+                Options {
+                    max_pad,
+                    width,
+                    ..Options::default()
+                },
+            )
+        };
+        let aligned = layout(3, 100);
+        assert!(
+            aligned.contains(
+                "    irq    = x;
+    irq   |= y;
+    irq  <<= z;
+    irq >>>= w;"
+            ),
+            "{aligned}"
+        );
+        assert!(aligned.contains("    data  = very_long_input_name;\n    data |= mask;"));
+        let narrow = layout(3, 32);
+        assert!(narrow.contains("    data = very_long_input_name;\n    data |= mask;"));
+        assert!(narrow.lines().all(|line| line.len() <= 32));
+        assert!(layout(0, 100).contains("    irq = x;\n    irq |= y;"));
     }
 
     #[test]

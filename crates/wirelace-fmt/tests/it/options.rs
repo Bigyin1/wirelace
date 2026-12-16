@@ -351,6 +351,32 @@ end endmodule";
 }
 
 #[test]
+fn case_body_and_assignment_columns_align_independently() {
+    let source = "module m; always_comb begin
+case (sel)
+0: a = b;
+10: x |= v;
+default: d >>>= 2;
+endcase
+end endmodule";
+    let text = formatted(
+        source,
+        Options {
+            case_alignment: CaseAlignment::Body,
+            ..Options::default()
+        },
+    );
+    assert!(
+        text.contains(
+            "0:       a    = b;
+      10:      x   |= v;
+      default: d >>>= 2;"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
 fn single_statement_layout_keeps_blocks_and_line_comments() {
     let source = "module m; always_comb begin
 if (x) a += 1; else if (load) abc = 2; else z <= 0;
@@ -364,8 +390,8 @@ end endmodule";
             ..Options::default()
         },
     );
-    assert!(text.contains("if (x)\n      a   += 1;"));
-    assert!(text.contains("else\n      z   <= 0;"));
+    assert!(text.contains("if (x)\n      a  += 1;"));
+    assert!(text.contains("else\n      z  <= 0;"));
     assert!(text.contains("i++)\n      q[i] = i;"));
     assert!(text.contains("if (cond) begin"));
     let options = Options {

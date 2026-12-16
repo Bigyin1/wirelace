@@ -17,7 +17,7 @@ module conditional_registers;
     if (load_d_i)
       priority_q <= d_d;
     if (override_i)
-      value      = override_value;
+      value       = override_value;
 
     if (enable_i) begin
       if (load_x_i)
@@ -43,9 +43,9 @@ module conditional_registers;
     else fallback_value = 0;
 
     if (use_a_i)
-      x         = a_d;
+      x          = a_d;
     else
-      y         = 0;
+      y          = 0;
     if (use_b_i)
       q         += b_d;
     else

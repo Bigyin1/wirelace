@@ -1,5 +1,5 @@
 // Consecutive `assign`s line up on their `=`. Procedural assignments
-// line up on the first character of any assignment operator. Only the first
+// line up on the final equals sign of any assignment operator. Only the first
 // assignment of an `assign` lines up. A column lines up only among
 // consecutive rows that need at most twelve spaces of padding for it. Named
 // connections line up however far one sticks out, as the guide requires.

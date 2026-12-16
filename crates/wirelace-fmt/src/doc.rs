@@ -75,6 +75,8 @@ pub(crate) enum Doc {
     /// The end of a cell in the given column of the innermost enclosing
     /// table. Outside one, it is nothing.
     Cell(usize),
+    /// An assignment target followed by this many columns before the equals sign.
+    Assignment(u8),
     /// A cell only when the group's optional line breaks are taken.
     BreakCell(usize),
     /// A declaration or connection cell with a specific alignment rule.
@@ -521,15 +523,16 @@ impl Printer {
                         }
                     }
                 }
-                Doc::Mark(index) => self.cell(command.table, *index),
-                Doc::Cell(index) => self.cell(command.table, Column::At(*index)),
+                Doc::Mark(index) => self.cell(command.table, *index, 0),
+                Doc::Assignment(prefix) => self.cell(command.table, Column::At(0), *prefix),
+                Doc::Cell(index) => self.cell(command.table, Column::At(*index), 0),
                 Doc::BreakCell(index) => {
                     if mode == Mode::Break {
-                        self.cell(command.table, Column::At(*index));
+                        self.cell(command.table, Column::At(*index), 0);
                     }
                 }
                 Doc::Trailing(doc) => {
-                    self.cell(command.table, Column::Comment);
+                    self.cell(command.table, Column::Comment, 0);
                     self.comments.push(self.out.len());
                     let start = self.continuations.len();
                     // What it passes the width by does not cramp a trial.
@@ -697,6 +700,7 @@ impl Printer {
                 }
                 Doc::SoftLine
                 | Doc::Cell(_)
+                | Doc::Assignment(_)
                 | Doc::BreakCell(_)
                 | Doc::Mark(_)
                 | Doc::Trailing(_) => continue,
@@ -755,7 +759,7 @@ impl Printer {
     /// Notes where a cell of `table` ends: after the last text, and before
     /// any separation still pending. A cell at the start of a line is empty,
     /// and ends after the indentation once that is written.
-    fn cell(&mut self, table: Option<(usize, Padding)>, index: Column) {
+    fn cell(&mut self, table: Option<(usize, Padding)>, index: Column, prefix: u8) {
         let Some((table, padding)) = table else {
             return;
         };
@@ -784,6 +788,7 @@ impl Printer {
             line: self.line,
             offset: self.out.len() - space,
             column: self.column - space,
+            prefix,
             empty: false,
         });
     }
@@ -874,6 +879,7 @@ impl Printer {
                         line: self.line,
                         offset: self.out.len(),
                         column: indent,
+                        prefix: 0,
                         empty: true,
                     });
                 }

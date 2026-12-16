@@ -101,10 +101,10 @@ which PULP follows too.
   If space runs out, drop padding before closing parentheses, port commas
   or semicolons first, then inside ranges. Split a table where names no
   longer fit.
-- **Assignments align** on the first character of the operator within
-  a run of `assign`s, of `force`s, or of procedural assignments. All
-  procedural assignment operators share a column, including `=`, `<=`,
-  `+=`, `|=` and `>>>=`.
+- **Assignments align** on the final `=` within a run of `assign`s, of
+  `force`s, or of procedural assignments. Padding goes before the whole
+  operator, so `=`, `<=`, `+=`, `|=` and `>>>=` keep their spelling and
+  the right-hand sides start in the same column.
 - **A loop, `if` or `else` keeps a line break before a single statement** when
   written that way. Assignments align on their operator across neighboring
   `if` statements and between compatible `if` and `else` arms.
