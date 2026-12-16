@@ -1,0 +1,9 @@
+module wrapper;
+sink u_sink(
+.clk_i(clk)
+`ifdef USE_TAG
+,.tag_i(`GET_TAG(req))
+`endif
+,.data_i(data)
+);
+endmodule

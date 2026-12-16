@@ -1,0 +1,5 @@
+module mux;
+assign data_o = bypass_i ? in_i :
+has_credit_i ? queued_data :
+'0;
+endmodule

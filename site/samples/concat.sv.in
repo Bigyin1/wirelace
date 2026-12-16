@@ -1,0 +1,7 @@
+module pack;
+assign payload = {
+header, flags,
+{4{valid}}, tag,
+data_hi, data_lo
+};
+endmodule

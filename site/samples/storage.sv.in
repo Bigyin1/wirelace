@@ -1,0 +1,7 @@
+module storage;
+ // > Storage
+ logic [3:0][7:0] data;
+ logic [15:0][127:0] matrix;
+ logic [7:0] fifo [16];
+ logic valid;
+endmodule
