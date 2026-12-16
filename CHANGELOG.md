@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/Bigyin1/wirelace/compare/v0.1.0...v0.1.1) - 2026-12-16
+
+### ✨ Added
+
+#### cli
+
+- resolve formatting profiles before explicit project settings
+- read formatting options and generate a documented full config
+
+#### fmt
+
+- configure RTL alignment, comment regions and expression layout
+
+### 📚 Documentation
+
+- explain formatting options and add project examples
+
 ## [0.1.0](https://github.com/Bigyin1/wirelace/releases/tag/v0.1.0) - 2026-12-15
 
 WireLace is a standalone Verilog and SystemVerilog formatter. It aligns
