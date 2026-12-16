@@ -103,6 +103,60 @@ fn pattern_layout_can_keep_packed_rows_without_padding_internal_commas() {
 }
 
 #[test]
+fn leading_commas_align_concat_values_under_the_first_name() {
+    let source = "module m; assign some = {irq_1\n , irq_2\n ,irq_3}; endmodule";
+    for concat_layout in [ListLayout::Compact, ListLayout::Preserve] {
+        let options = Options {
+            concat_layout,
+            ..Options::default()
+        };
+        let text = formatted(source, options);
+        assert!(
+            text.contains(
+                "  assign some = { irq_1\n                , irq_2\n                , irq_3};"
+            ),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn vertical_concat_reserves_the_comma_width_even_with_comments() {
+    let options = Options {
+        concat_layout: ListLayout::Vertical,
+        indent: 4,
+        ..Options::default()
+    };
+    let text = formatted(
+        "module m; assign some = {\n// Interrupts\nirq_1, irq_2\n, // Optional\nirq_3}; endmodule",
+        options,
+    );
+    assert!(text.contains("              // Interrupts\n              irq_1\n            , irq_2\n            , // Optional\n              irq_3\n    };"), "{text}");
+    assert!(text.lines().all(|line| line.trim_end() == line));
+}
+
+#[test]
+fn deeply_nested_leading_commas_fit_the_formatter_stack() {
+    let source = format!(
+        "module m; assign v = {}b{}; endmodule",
+        "{a\n,".repeat(250),
+        "}".repeat(250)
+    );
+    formatted(&source, Options::default());
+}
+
+#[test]
+fn leading_commas_are_local_to_each_concat() {
+    let source = "module m; assign v = {2{a,b\n,c,d}}; assign w = {a,b}; endmodule";
+    let text = formatted(source, Options::default());
+    assert!(
+        text.contains("{2{ a, b\n               , c, d}};"),
+        "{text}"
+    );
+    assert!(text.contains("assign w = {a, b};"));
+}
+
+#[test]
 fn concat_groups_keep_breaks_and_crlf_inside_replication() {
     let options = Options {
         concat_layout: ListLayout::Preserve,

@@ -32,6 +32,10 @@ impl Writer<'_> {
         if !plain {
             return self.verbatim(expr);
         }
+        // A leading comma explicitly breaks the row, even in compact mode.
+        if !self.tight && children.iter().any(super::list::leading_comma) {
+            return self.comma_first_concat(&children);
+        }
         self.braced(Doc::nil(), &children)
     }
 
