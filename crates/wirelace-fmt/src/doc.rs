@@ -53,6 +53,8 @@ pub(crate) enum Doc {
     /// Lines broken inside start at the column its first text does, under
     /// it.
     Align(Box<Doc>),
+    /// Align a broken alternative under the true value if the limits allow it.
+    AlignValues(Box<Doc>),
     /// The first, unless a line of it would pass the width or be aligned
     /// past half of it; then the second.
     /// The two are the same when flat.
@@ -445,6 +447,28 @@ impl Printer {
                         ..command.inner(doc)
                     });
                 }
+                Doc::AlignValues(doc) => {
+                    let fallback = command.inner(doc);
+                    let (column, anchor) = self.alignment();
+                    let aligned = Command {
+                        indent: column,
+                        region_base: command.region_base.map(|_| self.region_indent),
+                        anchor,
+                        ..fallback
+                    };
+                    // A short alternative can fit even past the midpoint.
+                    // Measure its width without the hanging-list heuristic.
+                    let fits = mode == Mode::Break
+                        && column.saturating_sub(indent) <= self.layout.expression_pad
+                        && self.fits_printed(
+                            Command {
+                                anchor: None,
+                                ..aligned
+                            },
+                            &stack,
+                        );
+                    stack.push(if fits { aligned } else { fallback });
+                }
                 Doc::Fill(parts) => self.fill(command, parts, &mut stack),
                 Doc::Prefer(first, otherwise) => {
                     let first = command.inner(first);
@@ -679,6 +703,7 @@ impl Printer {
                 | Doc::Indent(inner)
                 | Doc::Margin(inner)
                 | Doc::Align(inner)
+                | Doc::AlignValues(inner)
                 | Doc::Table(inner, _, _)
                 | Doc::InlineRow(inner)
                 | Doc::TableRows(inner, _) => {

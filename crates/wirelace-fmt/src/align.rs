@@ -33,6 +33,9 @@ pub(crate) enum Column {
     Packed(usize),
     /// The column a rule numbered, left to right.
     At(usize),
+    /// Operators on the right of an assignment, after its target is aligned.
+    AssignmentQuestion,
+    AssignmentColon,
     Semicolon,
     PortComma,
     ValueComma,
@@ -270,13 +273,15 @@ fn table(rows: &[&[Cell]], text: &Text, pads: &mut Vec<(usize, usize)>) {
     }
 }
 
-// Optional padding just before punctuation must not split an otherwise
+// Optional operator and punctuation padding must not split an otherwise
 // aligned table when a line is already at the width limit.
 fn complete(row: &[Cell], cells: usize) -> bool {
     row[cells..].iter().all(|cell| {
         matches!(
             cell.index,
-            Column::Semicolon
+            Column::AssignmentQuestion
+                | Column::AssignmentColon
+                | Column::Semicolon
                 | Column::PortComma
                 | Column::ValueComma
                 | Column::ClosingParen
@@ -391,11 +396,13 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool) -> Vec<Vec<usize>> {
     let mut starts = vec![false; rows.len()];
     let mut row_pads: Vec<Vec<usize>> = rows.iter().map(|row| vec![0; row.len()]).collect();
     for index in indices {
-        let max_pad = if matches!(padding, Padding::Expression) || index == Column::ValueComma {
-            text.expression_pad
-        } else {
-            text.max_pad
-        };
+        let ternary = matches!(index, Column::AssignmentQuestion | Column::AssignmentColon);
+        let max_pad =
+            if matches!(padding, Padding::Expression) || index == Column::ValueComma || ternary {
+                text.expression_pad
+            } else {
+                text.max_pad
+            };
         let dimension = matches!(index, Column::BaseType | Column::Packed(_));
         if (!packed && dimension) || matches!(index, Column::Packed(n) if n % 3 == 2) {
             continue;
@@ -470,6 +477,16 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool) -> Vec<Vec<usize>> {
                 };
                 let limited = index != Column::Comment && !empty;
                 if to > from && limited {
+                    // A wrapped alternative belongs to the preceding assignment.
+                    // A plain assignment or a standalone comment ends the run.
+                    if ternary {
+                        let prev = ends[to - 1].0;
+                        if prev + 1 != row_at
+                            || rows[prev][0].line + 1 + text.later(rows[prev]).len() != row[0].line
+                        {
+                            break;
+                        }
+                    }
                     let started = starts[ends[to - 1].0 + 1..=row_at].contains(&true);
                     let far = held.is_some_and(|(first, last)| {
                         last.max(measured) - first.min(measured) > limit

@@ -374,10 +374,12 @@ align-parameter-commas = false
   Adjacent one-line arms can share assignment columns. Blocks, wrapped
   rows, standalone comments and blank lines interrupt an alignment run.
 - `ternary-alignment = "none"` preserves ordinary spacing.
-  In multiline chains `"question"` aligns the `?` operators.
-  `"both"` also aligns the `:` operators and places the last alternative
-  under the values when the padding fits. An explicit break just after
-  a question mark keeps its own layout.
+  `"question"` aligns the `?` operators in multiline chains and across
+  adjacent assignments with a single ternary on the right.
+  `"both"` also aligns the `:` operators and places a wrapped alternative
+  under the first value when the padding fits. A plain assignment, a
+  standalone comment or a blank line ends the group. An explicit break
+  just after a question mark keeps its own layout.
 - `concat-layout` and `pattern-layout` default to `"compact"`.
   `"preserve"` keeps breaks at braces and between entries, including
   rows with several entries. A long row can still wrap further.

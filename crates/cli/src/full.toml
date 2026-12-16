@@ -31,7 +31,7 @@ region-alignment = "siblings"
 single-statement = "preserve"
 # Align one-line case items by body or colon. none | body | colon
 case-alignment = "none"
-# Align operators in multiline conditional chains. none | question | both
+# Align ternary operators in chains and adjacent assignments. none | question | both
 ternary-alignment = "none"
 # Line breaks in concatenations. compact | preserve | vertical
 concat-layout = "compact"

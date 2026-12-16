@@ -234,7 +234,6 @@ impl Writer<'_> {
         }
         let style = self.options.ternary_alignment;
         let align = !self.tight
-            && arms.len() > 1
             && style != crate::TernaryAlignment::None
             && self.options.expression_pad() != 0
             && !arms
@@ -251,6 +250,19 @@ impl Writer<'_> {
             (false, false) => Doc::Line,
         };
 
+        if align
+            && arms.len() == 1
+            && expr.parent().is_some_and(|node| {
+                node.kind() == ASSIGNMENT
+                    && node.prev_sibling().is_none()
+                    && node
+                        .parent()
+                        .is_some_and(|owner| matches!(owner.kind(), CONTINUOUS_ASSIGN | EXPR_STMT))
+            })
+        {
+            return self.assignment_ternary(&arms[0], &last, separator);
+        }
+        let align = align && arms.len() > 1;
         let mut docs = Vec::new();
         for (at, (condition, question, value, colon)) in arms.iter().enumerate() {
             // A nested arm's own comments are the chain's.
@@ -295,6 +307,46 @@ impl Writer<'_> {
             doc
         };
         Doc::group(Doc::align(doc))
+    }
+
+    /// Single ternaries share operator columns with adjacent assignments.
+    /// A priority chain has its own table instead.
+    fn assignment_ternary(
+        &mut self,
+        arm: &(SyntaxNode, SyntaxToken, SyntaxNode, SyntaxToken),
+        last: &SyntaxNode,
+        separator: Doc,
+    ) -> Doc {
+        use crate::align::Column;
+
+        let (condition, question, value, colon) = arm;
+        let both = self.options.ternary_alignment == crate::TernaryAlignment::Both;
+        let condition = self.node(condition);
+        let question = self.token(question);
+        let tail = Doc::concat([
+            self.node(value),
+            if both {
+                Doc::Mark(Column::AssignmentColon)
+            } else {
+                Doc::nil()
+            },
+            Doc::Space,
+            self.token(colon),
+            separator,
+            self.node(last),
+        ]);
+        Doc::group(Doc::align(Doc::concat([
+            condition,
+            Doc::Mark(Column::AssignmentQuestion),
+            Doc::Space,
+            question,
+            Doc::Space,
+            if both {
+                Doc::AlignValues(Box::new(tail))
+            } else {
+                tail
+            },
+        ])))
     }
 
     /// A type or a size, `'`, and the expression in parentheses it casts, all
