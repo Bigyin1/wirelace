@@ -32,6 +32,10 @@ impl Writer<'_> {
         if !plain {
             return self.verbatim(expr);
         }
+        // A leading comma explicitly breaks the row, even in compact mode.
+        if !self.tight && children.iter().any(super::list::leading_comma) {
+            return self.comma_first_concat(&children);
+        }
         self.braced(Doc::nil(), &children)
     }
 
@@ -232,9 +236,12 @@ impl Writer<'_> {
         if arms.is_empty() {
             return self.verbatim(expr);
         }
-        let style = self.options.ternary_alignment;
+        let style = if arms.len() == 1 {
+            self.options.inline_ternary_alignment
+        } else {
+            self.options.ternary_alignment
+        };
         let align = !self.tight
-            && arms.len() > 1
             && style != crate::TernaryAlignment::None
             && self.options.expression_pad() != 0
             && !arms
@@ -251,6 +258,25 @@ impl Writer<'_> {
             (false, false) => Doc::Line,
         };
 
+        if align
+            && arms.len() == 1
+            && expr.parent().is_some_and(|node| {
+                (node.kind() == PAREN_EXPR
+                    && node.parent().is_some_and(|arg| {
+                        arg.kind() == ARG
+                            && super::is_connection(&arg)
+                            && super::connection_start(&arg).is_some_and(|t| t.kind() == DOT)
+                    }))
+                    || node.kind() == ASSIGNMENT
+                        && node.prev_sibling().is_none()
+                        && node.parent().is_some_and(|owner| {
+                            matches!(owner.kind(), CONTINUOUS_ASSIGN | EXPR_STMT)
+                        })
+            })
+        {
+            return self.assignment_ternary(&arms[0], &last, separator);
+        }
+        let align = align && arms.len() > 1;
         let mut docs = Vec::new();
         for (at, (condition, question, value, colon)) in arms.iter().enumerate() {
             // A nested arm's own comments are the chain's.
@@ -295,6 +321,46 @@ impl Writer<'_> {
             doc
         };
         Doc::group(Doc::align(doc))
+    }
+
+    /// Single ternaries share operator columns with adjacent assignments.
+    /// A priority chain has its own table instead.
+    fn assignment_ternary(
+        &mut self,
+        arm: &(SyntaxNode, SyntaxToken, SyntaxNode, SyntaxToken),
+        last: &SyntaxNode,
+        separator: Doc,
+    ) -> Doc {
+        use crate::align::Column;
+
+        let (condition, question, value, colon) = arm;
+        let both = self.options.inline_ternary_alignment == crate::TernaryAlignment::Both;
+        let condition = self.node(condition);
+        let question = self.token(question);
+        let tail = Doc::concat([
+            self.node(value),
+            if both {
+                Doc::Mark(Column::AssignmentColon)
+            } else {
+                Doc::nil()
+            },
+            Doc::Space,
+            self.token(colon),
+            separator,
+            self.node(last),
+        ]);
+        Doc::group(Doc::align(Doc::concat([
+            condition,
+            Doc::Mark(Column::AssignmentQuestion),
+            Doc::Space,
+            question,
+            Doc::Space,
+            if both {
+                Doc::AlignValues(Box::new(tail))
+            } else {
+                tail
+            },
+        ])))
     }
 
     /// A type or a size, `'`, and the expression in parentheses it casts, all
@@ -413,7 +479,7 @@ impl Writer<'_> {
                 let connection = expr.parent().is_some_and(|arg| {
                     arg.kind() == ARG
                         && super::is_connection(&arg)
-                        && super::connection_dot(&arg).is_some()
+                        && super::connection_start(&arg).is_some()
                 });
                 let mut docs = vec![self.element(open)];
                 if let [NodeOrToken::Node(value)] = inner {
@@ -518,7 +584,7 @@ impl Chain {
 
 /// The operator family used for layout. Additive and multiplicative
 /// chains can mix operators of the same precedence.
-fn operator(expr: &SyntaxNode) -> Option<SyntaxKind> {
+pub(super) fn operator(expr: &SyntaxNode) -> Option<SyntaxKind> {
     match &significant_children(expr)[..] {
         [
             NodeOrToken::Node(_),
@@ -534,7 +600,7 @@ fn operator(expr: &SyntaxNode) -> Option<SyntaxKind> {
 }
 
 /// The operands of a binary expression and the operator between them.
-fn link(expr: &SyntaxNode) -> (SyntaxNode, SyntaxToken, SyntaxNode) {
+pub(super) fn link(expr: &SyntaxNode) -> (SyntaxNode, SyntaxToken, SyntaxNode) {
     match &significant_children(expr)[..] {
         [
             NodeOrToken::Node(lhs),

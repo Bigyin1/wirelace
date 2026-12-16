@@ -18,11 +18,12 @@ mod expr;
 mod header;
 mod items;
 mod list;
+mod operators;
 mod preproc;
 mod stmt;
 
 pub(crate) use items::{has_attribute, macro_declarator, skipped};
-pub(crate) use list::{comma_first, connection_dot, is_connection, prefixed_arg};
+pub(crate) use list::{comma_first, connection_start, is_connection, prefixed_arg};
 pub(crate) use stmt::is_empty_stmt;
 
 /// The document for the file `root` holds, and the nodes no rule laid out.
@@ -87,6 +88,7 @@ fn write_with_comments<'a>(
         verbatim_ranges: find_boundaries.then(Vec::new),
         unformatted: Vec::new(),
         tight: false,
+        operators: operators::Marks::default(),
     };
     let doc = writer.source_file(root);
     debug_assert!(
@@ -109,6 +111,7 @@ struct Writer<'a> {
     /// no space; nothing breaks there either, which [`Writer::tightly`]
     /// leaves to the printer.
     tight: bool,
+    operators: operators::Marks,
 }
 
 impl Writer<'_> {
@@ -141,6 +144,19 @@ impl Writer<'_> {
 
     /// `node` without the comments around it.
     fn layout(&mut self, node: &SyntaxNode) -> Doc {
+        let marked = node.kind() != PAREN_EXPR && self.mark_operators(node);
+        let doc = self.layout_node(node);
+        doc.operator_row(marked)
+    }
+
+    fn mark_operators(&mut self, node: &SyntaxNode) -> bool {
+        (self.options.align_operators || self.options.align_indices)
+            && self.options.expression_pad() != 0
+            && !self.tight
+            && self.operators.row(node, &self.options)
+    }
+
+    fn layout_node(&mut self, node: &SyntaxNode) -> Doc {
         match node.kind() {
             // An attribute on a design unit goes on a line of its own, as the
             // corpus has every one, but one on a prototype stays on its line.
@@ -155,7 +171,7 @@ impl Writer<'_> {
             CLOCKING_DECL | CONFIG_DECL => self.scope(node, Self::clocking_header),
             CLOCKING_ITEM | CONFIG_RULE => self.spaced(&significant_children(node)),
             MODPORT_METHOD => self.modport_method(node),
-            SPECIFY_BLOCK | UDP_TABLE => self.keyword_block(node),
+            GENERATE_REGION | SPECIFY_BLOCK | UDP_TABLE => self.keyword_block(node),
             UDP_ENTRY => self.udp_entry(node),
             UDP_EDGE => self.unspaced(&significant_children(node)),
             SPECIFY_PATH => self.specify_path(node),
@@ -195,7 +211,7 @@ impl Writer<'_> {
             FOREACH_HEADER => self.foreach_header(node),
             CASE_STMT => self.case_stmt(node),
             CASE_ITEM => self.case_item(node),
-            ASSIGNMENT => self.assignment(node, None),
+            ASSIGNMENT => self.assignment(node, false),
             VAR_DECL | STRUCT_MEMBER => self.var_decl(node),
             TYPEDEF => self.typedef(node),
             ENUM_TYPE | STRUCT_TYPE | UNION_TYPE => self.body_type(node),
@@ -244,7 +260,9 @@ impl Writer<'_> {
                     .parent()
                     .is_some_and(|parent| matches!(parent.kind(), INSTANCE | INSTANTIATION)) =>
             {
-                let named = node.children().any(|arg| connection_dot(&arg).is_some());
+                let named = node
+                    .children()
+                    .any(|arg| connection_start(&arg).is_some_and(|t| t.kind() == DOT));
                 // The guide requires connections aligned, however far one
                 // sticks out.
                 Doc::strict_table(self.list(node, named))
@@ -286,7 +304,13 @@ impl Writer<'_> {
 
     fn token_text(&self, token: &SyntaxToken) -> Doc {
         let at = usize::from(token.text_range().start());
-        self.regions.close_before(at, Doc::token(token.text()))
+        let doc = Doc::token(token.text());
+        let doc = if self.options.align_operators || self.options.align_indices {
+            self.operators.token(at, doc)
+        } else {
+            doc
+        };
+        self.regions.close_before(at, doc)
     }
 
     /// `node` as it was read, because no rule lays it out.

@@ -4,7 +4,7 @@ module datapath;
                            next_word == '1 :
                            previous_word == '1);
   assign delayed        = enable ? word :
-                          fallback;
+                                   fallback;
   assign ready_to_write = w_dp_valid_i
                           & ((buffer_out_valid_i & mask_out) == mask_out)
                           & (buffer_out_valid_i != '0);

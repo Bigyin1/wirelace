@@ -7,12 +7,30 @@ repo_url = "https://github.com/Bigyin1/wirelace"
 docs_dir = "content"
 site_dir = "build"
 extra_css = ["assets/wirelace.css"]
+extra_javascript = ["assets/catalog.js", "assets/guide.js"]
 nav = [
   { "Overview" = "index.md" },
+  { "Try WireLace" = "playground.md" },
   { "Getting started" = "start.md" },
-  { "Profiles" = "profiles.md" },
-  { "Example gallery" = "gallery.md" },
-  { "Command and style reference" = "reference.md" },
+  { "Formatting" = [
+    { "Find a rule" = "gallery.md" },
+    # topics
+  ] },
+  { "Configuration" = [
+    { "All options" = "options.md" },
+    { "wirelace.toml" = "configuration.md" },
+    { "Profiles" = "profiles.md" },
+    { "Settings by path" = "paths.md" },
+    { "Moving to sections" = "sections.md" },
+  ] },
+  { "Complete examples" = [
+    # designs
+  ] },
+  { "Reference" = [
+    { "Command line" = "reference.md" },
+    { "Formatting rules" = "style.md" },
+    { "Syntax and limitations" = "limitations.md" },
+  ] },
 ]
 
 [project.theme]

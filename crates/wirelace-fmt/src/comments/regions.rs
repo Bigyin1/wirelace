@@ -515,13 +515,12 @@ impl Comments {
             let token = &entry.token;
             let at = offset(token).start;
             let leading = entry.leading;
-            // Marked headings group declarations by kind.
-            let kind = entry.region_kind.filter(|kind| {
-                matches!(
-                    kind,
-                    PORT | PORT_DECL | PARAM_DECL | VAR_DECL | TYPEDEF | ARG
-                )
-            });
+            // A type and the parameters defining or using it share a section.
+            let kind = match entry.region_kind {
+                Some(TYPEDEF | PARAM_DECL) => Some(PARAM_DECL),
+                Some(kind @ (PORT | PORT_DECL | VAR_DECL | STRUCT_MEMBER | ARG)) => Some(kind),
+                _ => None,
+            };
             // A blank before a heading is allowed. A blank after the last
             // heading or before an unlabelled row separates the declarations.
             let last_heading = leading
@@ -618,7 +617,7 @@ fn section_owner(scope: &SyntaxNode) -> Option<SyntaxNode> {
         .ancestors()
         .find(|node| !matches!(node.kind(), CONDITIONAL_BRANCH | CONDITIONAL_REGION))?;
     match owner.kind() {
-        MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL => Some(owner),
+        MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL | STRUCT_TYPE | UNION_TYPE => Some(owner),
         ARG_LIST
             if owner
                 .parent()
@@ -627,9 +626,9 @@ fn section_owner(scope: &SyntaxNode) -> Option<SyntaxNode> {
             Some(owner)
         }
         PORT_LIST | PARAM_PORT_LIST
-            if owner
-                .parent()
-                .is_some_and(|node| matches!(node.kind(), MODULE_DECL | INTERFACE_DECL)) =>
+            if owner.parent().is_some_and(|node| {
+                matches!(node.kind(), MODULE_DECL | INTERFACE_DECL | MODPORT)
+            }) =>
         {
             Some(owner)
         }
@@ -677,18 +676,16 @@ fn region_kind(
             Some(kind)
         }
         (ARG_LIST, ARG)
-            if crate::rules::connection_dot(item)
+            if crate::rules::connection_start(item)
                 .is_some_and(|t| !verbatim.contains(offset(&t).start)) =>
         {
             Some(kind)
         }
-        (PORT_LIST, PORT)
+        (STRUCT_TYPE | UNION_TYPE, STRUCT_MEMBER)
+        | (PORT_LIST, PORT)
         | (PARAM_PORT_LIST, PARAM_DECL)
-        | (PACKAGE_DECL, VAR_DECL | PARAM_DECL | TYPEDEF)
-        | (
-            MODULE_DECL | INTERFACE_DECL,
-            VAR_DECL | PARAM_DECL | CONTINUOUS_ASSIGN | PROCEDURAL_BLOCK | MACRO_CALL,
-        ) => {
+        | (MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL, VAR_DECL | PARAM_DECL | TYPEDEF)
+        | (MODULE_DECL | INTERFACE_DECL, CONTINUOUS_ASSIGN | PROCEDURAL_BLOCK | MACRO_CALL) => {
             let token = item
                 .children_with_tokens()
                 .find(|it| !it.kind().is_trivia() && it.kind() != ATTRIBUTES)

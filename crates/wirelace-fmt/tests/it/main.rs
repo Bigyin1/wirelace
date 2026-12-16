@@ -6,5 +6,7 @@ mod generate;
 
 mod fuzz;
 mod gates;
+mod layout;
+mod operators;
 mod options;
 mod snapshots;

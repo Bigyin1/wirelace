@@ -58,7 +58,7 @@ impl Writer<'_> {
                     let following = entries.get(i + 1).and_then(SyntaxElement::as_node);
                     let can_move = following.is_some_and(|arg| {
                         arg.kind() == ARG
-                            && connection_dot(arg).is_some()
+                            && connection_start(arg).is_some()
                             && first_significant(arg).is_some_and(|start| {
                                 let gap = &self.source[usize::from(comma.text_range().end())
                                     ..usize::from(start.text_range().start())];
@@ -80,12 +80,17 @@ impl Writer<'_> {
                             rows.push(Doc::HardLine);
                         }
                         rows.push(self.token(comma));
+                        // A blank before a leading comma can end a marked
+                        // region. Keep it with the row when the comma moves.
+                        if starts && can_move {
+                            rows.push(blank_line_before(comma));
+                        }
                     }
                 }
                 NodeOrToken::Node(arg) if arg.kind() == ARG => {
                     let comma = match prefix.take() {
                         Some(comma) => Doc::concat([blank_line_before(comma), self.token(comma)]),
-                        None if leading => Doc::text(" "),
+                        None if leading && first_significant(arg).is_some() => Doc::text(" "),
                         None => Doc::nil(),
                     };
                     let prior = i.checked_sub(1).and_then(|at| entries[at].as_token());
@@ -339,18 +344,66 @@ impl Writer<'_> {
             .first()
             .and_then(SyntaxElement::as_node)
             .is_some_and(super::stmt::starts_on_new_line);
-        let last = right
-            .as_token()
-            .and_then(SyntaxToken::prev_token)
-            .is_some_and(|it| it.kind() == WHITESPACE && it.text().contains('\n'));
+        let last = right.as_token().is_some_and(starts_line);
+        // A preserved break between elements may be our own wrapping.
+        // Keep the same hanging-indent trial when measuring an outer call.
+        if !first && !last && !pattern {
+            return bracketed_parts(before, open, parts, close, true);
+        }
         let inner = Doc::Fill(parts.into());
         let inner = if first {
-            Doc::indent(Doc::indent(Doc::concat([Doc::ExprLine, inner])))
+            let line = if last && !pattern {
+                Doc::BraceLine
+            } else {
+                Doc::ExprLine
+            };
+            Doc::indent(Doc::indent(Doc::concat([line, inner])))
         } else {
             Doc::align(inner)
         };
         let line = if last { Doc::ExprLine } else { Doc::nil() };
         Doc::concat([before, open, inner, line, close])
+    }
+
+    /// Align each comma with the opening brace and the values with the
+    /// first value. Each row may itself contain several packed expressions.
+    pub(super) fn comma_first_concat(&mut self, children: &[SyntaxElement]) -> Doc {
+        let [left, entries @ .., right] = children else {
+            unreachable!()
+        };
+        let vertical = self.options.concat_layout == crate::ListLayout::Vertical;
+        let first = vertical
+            || entries
+                .first()
+                .and_then(SyntaxElement::as_node)
+                .is_some_and(super::stmt::starts_on_new_line);
+        let last = vertical || right.as_token().is_some_and(starts_line);
+        let mut rows = Vec::new();
+        for row in
+            entries.chunk_by(|_, next| !(leading_comma(next) || vertical && next.kind() == COMMA))
+        {
+            let (prefix, items) = match row {
+                [NodeOrToken::Token(comma), rest @ ..] => {
+                    rows.push(Doc::ExprLine);
+                    (self.token(comma), rest)
+                }
+                _ if first => (Doc::ExprLine, row),
+                _ => (Doc::nil(), row),
+            };
+            // Break before a comma at the brace column. Break before the
+            // first value or after a comment two columns further in.
+            let values = Doc::Fill(self.list_parts(items, true, false).into());
+            let body = Doc::concat([prefix, Doc::Space, values]);
+            rows.push(Doc::IndentBy(2, Box::new(body)));
+        }
+        let open = self.element(left);
+        let body = if first {
+            Doc::concat([open, Doc::indent(Doc::indent(Doc::Concat(rows)))])
+        } else {
+            Doc::align(Doc::concat([open, Doc::Concat(rows)]))
+        };
+        let line = if last { Doc::ExprLine } else { Doc::nil() };
+        Doc::concat([body, line, self.element(right)])
     }
 
     fn list_parts(&mut self, entries: &[SyntaxElement], preserve: bool, commas: bool) -> Vec<Doc> {
@@ -380,6 +433,10 @@ impl Writer<'_> {
         }
         parts
     }
+}
+
+pub(super) fn leading_comma(entry: &SyntaxElement) -> bool {
+    entry.kind() == COMMA && entry.as_token().is_some_and(starts_line)
 }
 
 fn bracketed_parts(before: Doc, open: Doc, parts: Vec<Doc>, close: Doc, packed: bool) -> Doc {
@@ -432,12 +489,20 @@ pub(super) fn is_header_port(port: &SyntaxNode) -> bool {
     list_owner(port, PORT_LIST).is_some_and(|it| matches!(it.kind(), MODULE_DECL | INTERFACE_DECL))
 }
 
-/// The dot of a named argument follows any attributes on the connection.
-pub(crate) fn connection_dot(arg: &SyntaxNode) -> Option<SyntaxToken> {
-    arg.children_with_tokens()
-        .find(|it| !it.kind().is_trivia() && it.kind() != ATTRIBUTES)
-        .filter(|it| it.kind() == DOT)?
-        .into_token()
+/// A standalone macro can supply one or several connections. Only a bare
+/// macro reference counts, never a select, call or expression using one.
+pub(crate) fn connection_start(arg: &SyntaxNode) -> Option<SyntaxToken> {
+    let first = arg
+        .children_with_tokens()
+        .find(|it| !it.kind().is_trivia() && it.kind() != ATTRIBUTES)?;
+    match first.kind() {
+        DOT => first.into_token(),
+        NAME_REF => {
+            let call = first.as_node()?.first_child()?;
+            (call.kind() == MACRO_CALL).then(|| first_significant(&call))?
+        }
+        _ => None,
+    }
 }
 
 /// Whether `arg` connects a port or a parameter of an instance.
@@ -446,7 +511,7 @@ pub(crate) fn is_connection(arg: &SyntaxNode) -> bool {
 }
 
 /// Conditional branches between an entry and its list preserve the owner.
-fn list_owner(entry: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxNode> {
+pub(super) fn list_owner(entry: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxNode> {
     entry
         .ancestors()
         .skip(1)
@@ -499,5 +564,5 @@ pub(crate) fn prefixed_arg(comma: &SyntaxToken) -> Option<SyntaxNode> {
         || (before.kind() == WHITESPACE
             && !before.text().contains('\n')
             && before.prev_token().as_ref() == Some(comma));
-    (adjacent && connection_dot(&arg).is_some() && is_connection(&arg)).then_some(arg)
+    (adjacent && connection_start(&arg).is_some() && is_connection(&arg)).then_some(arg)
 }

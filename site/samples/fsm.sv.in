@@ -1,0 +1,10 @@
+module controller;
+always_comb begin
+state_d=state_q;fire_o=1'b0;
+unique case(state_q)
+Idle:if(req_i) state_d=Send;
+Send:begin fire_o=1'b1;if(ready_i)state_d=Idle;end
+default:state_d=Idle;
+endcase
+end
+endmodule

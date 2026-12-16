@@ -174,7 +174,8 @@ impl Writer<'_> {
             Some((semi, vars))
                 if aligned
                     && self.options.align_semicolons
-                    && decl.kind() == VAR_DECL
+                    && (decl.kind() == VAR_DECL
+                        || (decl.kind() == STRUCT_MEMBER && self.options.align_struct_members))
                     && semi.kind() == SEMICOLON
                     && vars
                         .iter()
@@ -445,9 +446,12 @@ impl Writer<'_> {
         let mut docs = Vec::new();
         let mut prev: Option<&SyntaxElement> = None;
         let parent = type_ref.parent();
-        let packed = matches!(parent.as_ref().map(SyntaxNode::kind), Some(VAR_DECL | PORT));
-        let signal =
-            !self.regions.is_empty() && parent.as_ref().is_some_and(|p| p.kind() == VAR_DECL);
+        let record = self.options.align_struct_members
+            && parent.as_ref().is_some_and(|p| p.kind() == STRUCT_MEMBER);
+        let packed =
+            record || matches!(parent.as_ref().map(SyntaxNode::kind), Some(VAR_DECL | PORT));
+        let signal = record
+            || !self.regions.is_empty() && parent.as_ref().is_some_and(|p| p.kind() == VAR_DECL);
         let port_type = parent
             .filter(|it| it.kind() == PORT)
             .and_then(|port| simple_port_type(&port, &children));

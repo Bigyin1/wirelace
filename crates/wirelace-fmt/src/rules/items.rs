@@ -55,8 +55,8 @@ impl Writer<'_> {
         Doc::concat([header, rest])
     }
 
-    /// `specify` or `table`, what it holds indented below, and `endspecify`
-    /// or `endtable`.
+    /// Indent the items between the opening and closing keywords of a
+    /// `generate`, `specify` or `table` block.
     pub(super) fn keyword_block(&mut self, block: &SyntaxNode) -> Doc {
         let children = significant_children(block);
         match &children[..] {
@@ -187,13 +187,22 @@ impl Writer<'_> {
             .iter()
             .filter(|it| it.kind() == ARG)
             .filter_map(SyntaxElement::as_node)
-            .find(|arg| super::connection_dot(arg).is_some())
+            .find(|arg| super::connection_start(arg).is_some())
             && super::is_connection(arg)
             && let Some(scope) = arg.parent()
+            && (matches!(line, Doc::HardLine) || scope.text().contains_char('\n'))
         {
             let leading = match self.options.instance_commas {
                 crate::InstanceCommas::Auto => super::comma_first(&scope),
-                crate::InstanceCommas::Leading => true,
+                // A wrap alone must not change positional macro arguments
+                // into comma-first rows on the next pass.
+                crate::InstanceCommas::Leading => {
+                    matches!(line, Doc::HardLine)
+                        || super::comma_first(&scope)
+                        || scope
+                            .descendants_with_tokens()
+                            .any(|e| matches!(e.kind(), LINE_COMMENT | BLOCK_COMMENT))
+                }
                 crate::InstanceCommas::Trailing => false,
             };
             return self.connection_rows(elements, leading);
@@ -228,13 +237,41 @@ impl Writer<'_> {
         )
     }
 
+    // Enabling index or ternary alignment alone must not join unrelated case arms.
+    fn case_row(&self, item: &SyntaxNode) -> bool {
+        if self.options.case_alignment != crate::CaseAlignment::None {
+            return true;
+        }
+        if self.options.expression_pad() == 0 {
+            return false;
+        }
+        self.options.align_operators
+            || item
+                .last_child()
+                .filter(|stmt| stmt.kind() == EXPR_STMT)
+                .and_then(|stmt| stmt.first_child())
+                .filter(|expr| expr.kind() == ASSIGNMENT)
+                .is_some_and(|expr| {
+                    expr.children().any(|side| match side.kind() {
+                        INDEX_EXPR => self.options.align_indices,
+                        TERNARY_EXPR => {
+                            self.options.inline_ternary_alignment != crate::TernaryAlignment::None
+                        }
+                        _ => false,
+                    })
+                })
+    }
+
     fn regular_items(&mut self, elements: &[SyntaxElement], line: &Doc) -> Doc {
         let mut docs = Vec::new();
         let ansi = ansi_ports(elements);
+        let records = self.options.align_struct_members;
         let table = |(run, rows)| {
             let doc = Doc::concat(rows);
             if run == Run::Of(VAR_DECL) || (ansi && run == Run::Of(PORT)) {
                 Doc::declaration_table(doc)
+            } else if records && run == Run::Of(STRUCT_MEMBER) {
+                Doc::record_table(doc)
             } else if run == Run::Of(CASE_ITEM) {
                 Doc::expression_table(doc)
             } else {
@@ -281,10 +318,14 @@ impl Writer<'_> {
                 }
                 // A list that stays on one line has a space after each comma.
                 NodeOrToken::Token(comma) if comma.kind() == COMMA => {
-                    if ansi
-                        && self.options.align_port_commas
-                        && prev.is_some_and(|it| it.kind() == PORT)
-                        && let Some((Run::Of(PORT), rows)) = &mut run
+                    if prev.and_then(SyntaxElement::as_node).is_some_and(|port| {
+                        port.kind() == PORT
+                            && ((ansi && self.options.align_port_commas)
+                                || (self.options.align_modport_commas
+                                    && super::list::list_owner(port, PORT_LIST)
+                                        .is_some_and(|it| it.kind() == MODPORT)
+                                    && !port.children_with_tokens().any(|it| it.kind() == DOT)))
+                    }) && let Some((Run::Of(PORT), rows)) = &mut run
                     {
                         rows.push(Doc::Mark(Column::PortComma));
                     } else if self.options.align_parameter_commas
@@ -305,8 +346,15 @@ impl Writer<'_> {
             let of = match element {
                 NodeOrToken::Node(item) if skipped(item) => None,
                 NodeOrToken::Node(item)
+                    if item.kind() == IMMEDIATE_ASSERTION
+                        && self.options.align_operators
+                        && self.options.expression_pad() != 0 =>
+                {
+                    Some(Run::Of(IMMEDIATE_ASSERTION))
+                }
+                NodeOrToken::Node(item)
                     if item.kind() == CASE_ITEM
-                        && self.options.case_alignment != crate::CaseAlignment::None
+                        && self.case_row(item)
                         && item.children_with_tokens().any(|it| it.kind() == COLON)
                         && item.last_child().is_some_and(|body| {
                             !matches!(body.kind(), BLOCK | IF_STMT) && !skipped(&body)
@@ -438,7 +486,7 @@ pub(crate) fn macro_declarator(node: &SyntaxNode) -> bool {
 enum Run {
     /// Declarations of one kind, or `assign`s, in columns.
     Of(SyntaxKind),
-    /// Assignment statements lined up on the start of the operator.
+    /// Assignment statements lined up on the final `=` of the operator.
     Assign,
     /// Items of a line or so each, with a column for comments alone.
     Lines,

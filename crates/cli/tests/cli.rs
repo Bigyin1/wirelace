@@ -183,7 +183,7 @@ fn full_template_is_opt_in_and_cannot_overwrite_a_file() {
     let file = dir.path().join(MANIFEST);
     let config = fs::read_to_string(&file).unwrap();
     assert!(config.contains("ternary-alignment = \"none\""));
-    assert!(config.contains("# expression-max-pad"));
+    assert!(config.contains("# max-pad = 32"));
     assert!(
         !driver(&dir)
             .args(["--full", "--init"])
@@ -201,20 +201,20 @@ fn full_template_is_opt_in_and_cannot_overwrite_a_file() {
 fn typed_options_apply_and_bad_settings_leave_inputs_alone() {
     let dir = Fixture::new("formatting-options");
     let file = dir.file("m.sv", "module m; assign x={a,\nb}; endmodule");
-    let manifest = dir.file(MANIFEST, "[fmt]\nconcat-layout='preserve'\n");
+    let manifest = dir.file(MANIFEST, "[fmt]\nlists.concat-layout='preserve'\n");
     assert!(driver(&dir).arg("m.sv").output().unwrap().status.success());
     let before = fs::read_to_string(&file).unwrap();
     assert!(before.contains("{a,\n"));
     for entry in [
-        "instance-commas='left'",
-        "align-pattern-commas=1",
-        "expression-max-pad=-1",
+        "instances.commas='left'",
+        "lists.align-pattern-commas=1",
+        "expressions.max-pad=-1",
         "case_alignment='body'",
         "infer-regions=true",
         "profile='unlisted'",
         "profile=0",
         "profile='compact'\nunknown-option=true",
-        "profile='wirelace'\ninstance-commas='left'",
+        "profile='wirelace'\ninstances.commas='left'",
     ] {
         fs::write(&manifest, format!("[fmt]\n{entry}\n")).unwrap();
         let result = driver(&dir).arg("m.sv").output().unwrap();
@@ -236,14 +236,14 @@ fn profiles_apply_before_explicit_fields_in_any_order() {
     assert!(run().contains("{a,\n"));
     fs::write(
         &manifest,
-        "[fmt]\nconcat-layout='compact'\nprofile='preserve'\n",
+        "[fmt]\nlists.concat-layout='compact'\nprofile='preserve'\n",
     )
     .unwrap();
     assert!(run().contains("{a, b}"));
     fs::write(&file, "module m; logic a; logic data; endmodule").unwrap();
     fs::write(
         &manifest,
-        "[fmt]\nprofile='lowrisc'\nalign-semicolons=true\n",
+        "[fmt]\nprofile='lowrisc'\ndeclarations.align-semicolons=true\n",
     )
     .unwrap();
     assert!(run().contains("logic a    ;"));
@@ -256,8 +256,300 @@ fn profiles_apply_before_explicit_fields_in_any_order() {
     .unwrap();
     fs::write(&manifest, "[fmt]\nprofile='wirelace'\n").unwrap();
     assert!(run().contains("N = 1  ,"));
-    for key in ["align-parameter-commas=false", "expression-max-pad=0"] {
+    for key in [
+        "declarations.align-parameter-commas=false",
+        "expressions.max-pad=0",
+    ] {
         fs::write(&manifest, format!("[fmt]\nprofile='wirelace'\n{key}\n")).unwrap();
         assert!(run().contains("N = 1,"));
     }
+}
+
+#[test]
+fn path_rules_follow_the_config_and_preserve_explicit_fields() {
+    let dir = Fixture::new("paths");
+    dir.file(
+        "src/custom.toml",
+        r#"
+[fmt]
+profile = "wirelace"
+indent = 3
+exclude = ["rtl/generated"]
+[[fmt.overrides]]
+files = ["rtl", "other/*.v"]
+profile = "compact"
+indent = 4
+declarations.align-semicolons = true
+max-pad = 0
+[[fmt.overrides]]
+files = ["rtl/*.sv"]
+indent = 6
+[[fmt.overrides]]
+files = ["rtl/top.sv"]
+profile = "lowrisc"
+max-pad = 10
+"#,
+    );
+    let input = "module m;logic x;logic longer;endmodule";
+    let paths = [
+        "src/rtl/top.sv",
+        "src/rtl/sub/x.sv",
+        "src/rtl/generated/y.sv",
+        "other.sv",
+        "src/other/a.v",
+    ]
+    .map(|p| dir.file(p, input));
+    dir.file("lists/nested.f", "../src/rtl/sub/x.sv\n../src/other/a.v\n");
+    dir.file("top.f", "src/rtl/../rtl/top.sv\nother.sv\n");
+    let run = |j: &str, mode: &str| {
+        driver(&dir)
+            .args([
+                "--config",
+                "src/custom.toml",
+                "-F",
+                "lists/nested.f",
+                "-f",
+                "top.f",
+                "src/rtl",
+                "-j",
+                j,
+                mode,
+            ])
+            .output()
+            .unwrap()
+    };
+    let diff = run("1", "--diff");
+    assert_eq!(diff.status.code(), Some(1), "{diff:?}");
+    assert_eq!(diff.stdout, run("4", "--diff").stdout);
+    assert_eq!(
+        run("4", "--check")
+            .stdout
+            .split(|&b| b == b'\n')
+            .filter(|l| !l.is_empty())
+            .count(),
+        4
+    );
+    for path in &paths {
+        assert_eq!(fs::read_to_string(path).unwrap(), input);
+    }
+    assert!(
+        driver(&dir)
+            .args([
+                "--config",
+                "src/custom.toml",
+                "-F",
+                "lists/nested.f",
+                "-f",
+                "top.f",
+                "src/rtl",
+                "-j",
+                "3"
+            ])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let [top, sub, generated, other, v] = paths.map(|p| fs::read_to_string(p).unwrap());
+    assert!(top.contains("\n      logic x      ;"), "{top}");
+    assert!(sub.contains("\n    logic x;"), "{sub}");
+    assert_eq!(sub, v);
+    assert_eq!(generated, input);
+    assert!(other.contains("\n   logic x      ;"), "{other}");
+    assert!(run("1", "--check").status.success());
+}
+
+#[test]
+fn stdin_filename_selects_settings_without_opening_a_file() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let dir = Fixture::new("stdin-path");
+    dir.file(
+        MANIFEST,
+        "[fmt]\nexclude=['rtl/raw.sv']\n[[fmt.overrides]]\nfiles=['rtl/**']\nindent=4",
+    );
+    let run = |args: &[&str]| {
+        let mut child = driver(&dir)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"module m;logic a;endmodule")
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let output = run(&["--stdin-filename", "rtl/a.sv", "-"]);
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"module m;\n    logic a;\nendmodule\n");
+    assert_eq!(run(&["-"]).stdout, b"module m;\n  logic a;\nendmodule\n");
+    assert_eq!(
+        run(&["--check", "--stdin-filename", "rtl/a.sv", "-"]).stdout,
+        b"rtl/a.sv\n"
+    );
+    assert_eq!(
+        run(&["--stdin-filename", "rtl/raw.sv", "-"]).stdout,
+        b"module m;logic a;endmodule"
+    );
+    assert!(
+        run(&["--stdin-filename", "rtl/raw.sv", "--check", "-"])
+            .status
+            .success()
+    );
+    assert!(!dir.path().join("rtl/a.sv").exists());
+    assert!(
+        !driver(&dir)
+            .args(["--stdin-filename", "rtl/a.sv"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn invalid_unmatched_rules_stop_before_writing() {
+    let dir = Fixture::new("invalid-rules");
+    let path = dir.file(MANIFEST, "");
+    let input = "module m;endmodule";
+    let top = dir.file("m.sv", input);
+    for fields in [
+        "files=[]",
+        "files=['']",
+        "files=['[']",
+        "files=['../file.sv']",
+        "indent=3",
+        "files=['missing']\nprofile='bad'",
+        "files=['rtl/**']\nindent=-1",
+        "files=['unused']\nexclude=[]",
+        "files=['unused']\nunknown=true",
+    ] {
+        fs::write(&path, format!("[[fmt.overrides]]\n{fields}\n")).unwrap();
+        let out = driver(&dir).arg("m.sv").output().unwrap();
+        assert!(!out.status.success(), "{fields}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains(MANIFEST));
+        assert_eq!(fs::read_to_string(&top).unwrap(), input);
+    }
+}
+
+#[test]
+fn show_config_resolves_layers_and_round_trips_as_toml() {
+    let dir = Fixture::new("effective-config");
+    dir.file(
+        "project/custom.toml",
+        r#"
+[fmt]
+profile = "lowrisc"
+width = 95
+exclude = ["rtl/generated"]
+[[fmt.overrides]]
+files = ["rtl"]
+profile = "wirelace"
+indent = 4
+[fmt.overrides.expressions]
+align-operators = false
+[[fmt.overrides]]
+files = ["rtl/core.sv"]
+width = 72
+[fmt.overrides.instances]
+close-max-pad = 0
+"#,
+    );
+    let show = |config: &str, path: &str| {
+        let out = driver(&dir)
+            .args(["--show-config", path, "--config", config])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{:?}", out.stderr);
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let config = "project/custom.toml";
+    let text = show(config, "project/rtl/./core.sv");
+    let settings: toml::Table = toml::from_str(&text).unwrap();
+    let fmt = &settings["fmt"];
+    assert_eq!(fmt["profile"].as_str(), Some("wirelace"));
+    assert_eq!(fmt["width"].as_integer(), Some(72));
+    assert_eq!(fmt["indent"].as_integer(), Some(4));
+    assert_eq!(fmt["expressions"]["max-pad"].as_integer(), Some(32));
+    assert_eq!(fmt["expressions"]["align-operators"].as_bool(), Some(false));
+    assert_eq!(fmt["instances"]["close-max-pad"].as_integer(), Some(0));
+    assert_eq!(fmt["lists"]["concat-layout"].as_str(), Some("preserve"));
+    assert!(fmt.get("overrides").is_none() && fmt.get("exclude").is_none());
+    assert!(!dir.path().join("project/rtl/core.sv").exists());
+    dir.file("snapshot.toml", &text);
+    assert_eq!(text, show("snapshot.toml", "another.sv"));
+    assert!(show(config, "project/rtl/generated/top.sv").starts_with("# This path is excluded"));
+    assert!(show(config, "outside.sv").contains("profile = \"lowrisc\""));
+}
+
+#[test]
+fn show_config_never_formats_inputs_or_creates_a_manifest() {
+    let dir = Fixture::new("show-defaults");
+    let file = dir.file("m.sv", "module m;endmodule");
+    let output = driver(&dir)
+        .args(["--show-config", "m.sv"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let table: toml::Table = toml::from_str(std::str::from_utf8(&output.stdout).unwrap()).unwrap();
+    let fmt = &table["fmt"];
+    assert_eq!(fmt["expressions"]["max-pad"], fmt["max-pad"]);
+    assert_eq!(fmt["lists"]["concat-layout"].as_str(), Some("compact"));
+    assert!(fmt.get("profile").is_none());
+    assert!(fmt["instances"].get("close-max-pad").is_none());
+    for flags in [
+        &["--init"][..],
+        &["--check"],
+        &["--diff"],
+        &["--style"],
+        &["-"],
+        &["m.sv"],
+        &["-f", "input.f"],
+        &["--stdin-filename", "m.sv"],
+    ] {
+        let out = driver(&dir)
+            .args(["--show-config", "m.sv"])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{flags:?}");
+    }
+    assert_eq!(fs::read_to_string(file).unwrap(), "module m;endmodule");
+    assert!(!dir.path().join(MANIFEST).exists());
+}
+
+#[test]
+fn wirelace_keeps_explicit_concat_rows_but_still_wraps_long_lines() {
+    let dir = Fixture::new("profile-concat");
+    let file = dir.file(
+        "m.sv",
+        "module m;
+assign x={a, b,
+c};
+assign y={a,b};
+assign z={first_payload_word,second_payload_word,third_payload_word};
+endmodule",
+    );
+    let config = dir.file(MANIFEST, "[fmt]\nprofile='wirelace'\nwidth=48\n");
+    let run = || {
+        let out = driver(&dir).arg("m.sv").output().unwrap();
+        assert!(out.status.success(), "{:?}", out.stderr);
+        fs::read_to_string(&file).unwrap()
+    };
+    let text = run();
+    assert!(
+        text.contains("x = {a, b,\n") && text.contains("y = {a, b};"),
+        "{text}"
+    );
+    assert!(text.lines().all(|l| l.len() <= 48), "{text}");
+    assert_eq!(text, run());
+    fs::write(
+        config,
+        "[fmt]\nprofile='wirelace'\n[fmt.lists]\nconcat-layout='compact'",
+    )
+    .unwrap();
+    assert!(run().contains("x = {a, b, c};"));
 }

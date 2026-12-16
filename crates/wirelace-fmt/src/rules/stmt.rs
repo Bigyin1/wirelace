@@ -133,7 +133,9 @@ impl Writer<'_> {
             ],
             None => groups.for_statement(then, branch),
         };
-        let header = Doc::concat([self.spaced(keywords), Doc::Space, self.node(condition)]);
+        let marked = self.mark_operators(condition);
+        let header = Doc::concat([self.spaced(keywords), Doc::Space, self.node(condition)])
+            .operator_row(marked);
         let mut docs = vec![self.if_arm(header, then, first)];
         if let Some((keyword, branch)) = otherwise {
             let shares = is_unlabelled_block(then) || then.kind() == CONSTRAINT_BLOCK;
@@ -166,13 +168,23 @@ impl Writer<'_> {
         {
             return self.inline_arm(header, body, group, false);
         }
+        // A block or an expanded arm shares assignment columns across
+        // lines. Its header must never split the body table.
+        let header_group = group.filter(|_| {
+            self.options.align_operators
+                && body.kind() == EXPR_STMT
+                && !expanded(body, self.options.single_statement)
+                && !self.comments.breaks_before(body)
+        });
         let body = self.if_body(body, group);
-        Doc::concat([table_rows(header, None), body])
+        Doc::concat([table_rows(header, header_group), body])
     }
 
     fn inline_arm(&mut self, header: Doc, body: &SyntaxNode, group: usize, align: bool) -> Doc {
         let header = if align {
             Doc::concat([header, Doc::Mark(Column::IfHeader)])
+        } else if self.options.align_operators {
+            header
         } else {
             table_rows(header, None)
         };
@@ -487,6 +499,9 @@ impl Writer<'_> {
         let body = self.body(body);
         let mark = Doc::Mark(Column::CaseLabel);
         let row = match style {
+            crate::CaseAlignment::None if self.options.case_expressions() => {
+                Doc::concat([label, colon, body])
+            }
             crate::CaseAlignment::None => return Doc::concat([label, colon, body]),
             crate::CaseAlignment::Body => Doc::concat([label, colon, mark, body]),
             crate::CaseAlignment::Colon => Doc::concat([label, mark, colon, body]),
@@ -670,7 +685,7 @@ impl Writer<'_> {
             docs.push(match element {
                 NodeOrToken::Node(node) if node.kind() == ASSIGNMENT && !aligned => {
                     aligned = true;
-                    self.with_comments(node, |this, it| this.assignment(it, Some(0)))
+                    self.with_comments(node, |this, it| this.assignment(it, true))
                 }
                 _ => self.element(element),
             });
@@ -679,9 +694,9 @@ impl Writer<'_> {
         Doc::concat(docs)
     }
 
-    /// A target, an operator, an optional delay and a value, the target
-    /// ending the cell `op` of its table, if it is given one.
-    pub(super) fn assignment(&mut self, assignment: &SyntaxNode, op: Option<usize>) -> Doc {
+    /// A target, an operator, an optional delay and a value. When aligned,
+    /// the operator's final `=` shares a column with the other assignments.
+    pub(super) fn assignment(&mut self, assignment: &SyntaxNode, align: bool) -> Doc {
         let children = significant_children(assignment);
         let plain = match &children[..] {
             [
@@ -701,9 +716,16 @@ impl Writer<'_> {
             return self.verbatim(assignment);
         }
         let (target, rest) = children.split_at(1);
+        let mark = if align {
+            let operator = rest[0].as_token().expect("an assignment operator");
+            // Assignment operators are ASCII and have at most three characters before '='.
+            Doc::Assignment((operator.text().len() - 1) as u8)
+        } else {
+            Doc::nil()
+        };
         Doc::concat([
             self.spaced(target),
-            op.map_or_else(Doc::nil, Doc::Cell),
+            mark,
             separation(target.first(), &rest[0]),
             self.spaced(rest),
         ])

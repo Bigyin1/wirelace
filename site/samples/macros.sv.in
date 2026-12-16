@@ -1,0 +1,11 @@
+module fabric;
+bridge u_bridge(
+ // > Request
+ .clk_i(clk_i)
+ ,`CONNECT_REQ(source, sink)
+ ,.valid_i(req_valid)
+ // > Response
+ ,.ready_o(rsp_ready)
+ ,.data_o(rsp_data)
+);
+endmodule

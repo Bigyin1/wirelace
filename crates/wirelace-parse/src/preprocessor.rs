@@ -146,7 +146,9 @@ fn body<T: Tokens>(parser: &mut Parser<T>, len: u32, live: bool) {
         if live {
             // A branch among arguments may open with the comma that ends the
             // argument before it, which is no empty argument of its own.
-            if matches!(parser.scope, Scope::Arguments { .. }) && parser.at(COMMA) {
+            if matches!(parser.scope, Scope::Connections | Scope::Arguments { .. })
+                && parser.at(COMMA)
+            {
                 parser.bump();
             }
             entries(parser, parser.scope, &[]);

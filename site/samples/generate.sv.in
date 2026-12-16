@@ -1,0 +1,8 @@
+module sync_bank #(parameter int Lanes=4)(input logic clk_i,input logic [Lanes-1:0] async_i,output logic [Lanes-1:0] sync_o);
+for(genvar lane=0;lane<Lanes;lane++)begin:g_lane
+logic meta_q;
+always_ff @(posedge clk_i) begin
+meta_q<=async_i[lane];sync_o[lane]<=meta_q;
+end
+end
+endmodule

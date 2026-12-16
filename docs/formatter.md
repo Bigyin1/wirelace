@@ -10,15 +10,19 @@ which PULP follows too.
 
 - **Explicit comment regions always work.** Each adds one indentation level.
   A standalone `// > Heading` before a declaration groups
-  sibling ports or parameters in a module or interface header, or port,
-  signal, or parameter declarations in its body. In a package, headings group
-  parameters, variables or `typedef` declarations. A function or task ends
-  the group. In a header list, put the heading
+  sibling ports or parameters in a module or interface header. In the
+  body of a module, interface or package, a heading can group variables
+  or a mix of `parameter`, `localparam` and `typedef` declarations.
+  Modules and interfaces also support groups of port declarations.
+  A heading can also group members in a `struct` or `union` and ports
+  inside a `modport`. Each list has its own nesting levels.
+  A function or task ends the group. In a header list, put the heading
   after the separating comma, including a leading comma in a preprocessor
   branch. The relative indentation of headings sets the nesting. A heading
   at or left of an open heading ends its region. A change of declaration
-  kind, a branch boundary, the end of the enclosing construct, or a blank
-  line before an item without a heading also ends a marked region.
+  kind also ends a marked region, with parameters and types counting as
+  one kind. A branch boundary, the end of the enclosing construct or a
+  blank line before an item without a heading also ends the region.
 - **To infer regions from indentation**, put `(* wirelace_regions *)`
   on the first module or on a package or interface that opens the file.
   The attribute applies to the whole file, including later modules.
@@ -38,6 +42,9 @@ which PULP follows too.
   Indentation alone can make a commented-out statement or a synthesis
   directive look like a heading. Keep such comments level with the code.
   Named connections in instances also support both kinds of headings.
+  A standalone macro invocation counts as one row even if it supplies
+  several ports. Write each call on its own line. If the macro supplies
+  the separator, the formatter leaves it inside the macro.
   Put a heading above the leading comma when using comma-first style.
   Sibling groups share columns across blank lines. Nested groups have
   their own columns, so an AXI channel never pushes an APB channel to
@@ -65,7 +72,10 @@ which PULP follows too.
   the first missing comma. A comma on its own line stays there and does
   not set the style, including after an `` `ifdef ``. The first separator
   between lines that shares a line with an entry sets the style.
-  A compact list uses trailing commas when expanded.
+  A compact list uses trailing commas when expanded in auto mode.
+  A line wrap alone keeps positional macro arguments in trailing style.
+  In a list made entirely of macro calls, use a heading or a leading
+  comma to mark a group of connections.
   Comments and conditional branches keep their token order.
 
   ```systemverilog
@@ -98,10 +108,10 @@ which PULP follows too.
   If space runs out, drop padding before closing parentheses, port commas
   or semicolons first, then inside ranges. Split a table where names no
   longer fit.
-- **Assignments align** on the first character of the operator within
-  a run of `assign`s, of `force`s, or of procedural assignments. All
-  procedural assignment operators share a column, including `=`, `<=`,
-  `+=`, `|=` and `>>>=`.
+- **Assignments align** on the final `=` within a run of `assign`s, of
+  `force`s, or of procedural assignments. Padding goes before the whole
+  operator, so `=`, `<=`, `+=`, `|=` and `>>>=` keep their spelling and
+  the right-hand sides start in the same column.
 - **A loop, `if` or `else` keeps a line break before a single statement** when
   written that way. Assignments align on their operator across neighboring
   `if` statements and between compatible `if` and `else` arms.
@@ -253,6 +263,85 @@ We take the second, and the first only where the second cannot fit.
   if it was written with one, `.data_t(nib_t [N-1:0])`, as a declaration's
   type has it. It parses as a part-select, which takes none, and only the
   name's declaration, which the formatter does not read, says it is a type.
+- **Adjacent one-line expressions** can align their outer logical, bitwise
+  and comparison operators. The `wirelace` profile enables
+  `expressions.align-operators = true`. The default is `false`. A group requires the same
+  operator and operand count. The rule covers adjacent assignments, inline conditions,
+  case arms, initialized variables, parameters and enum values.
+  Line breaks, standalone comments and different expressions separate groups.
+  Use `expressions.max-pad = 0` to disable this padding.
+
+  ```systemverilog
+  assign take_aw = aw_valid && addr_ready && !addr_fifo_full;
+  assign take_w  = w_valid  && data_ready && !data_fifo_full;
+  assign take_b  = b_valid  && resp_ready && !resp_fifo_full;
+
+  assign irq_rx  = rx_pending    & rx_enable;
+  assign irq_tx  = tx_done       & tx_enable;
+  assign irq_err = error_pending & error_enable;
+
+  assign wake_rx = (rx_valid && rx_ready) || timeout;
+  assign wake_tx = (tx_req && tx_grant)   || retry;
+  ```
+
+- **Offsets and counters** also use `expressions.align-operators`. Adjacent
+  assignments or parameters can share a column for a single `+`, `-`, `*`,
+  `<<` or `>>`. Each operand must be a name, a dotted field or an integer
+  literal. Calls, casts, macros, selects and longer arithmetic chains end the
+  group. Addition and subtraction have separate columns.
+
+  ```systemverilog
+  localparam int CtrlOffset = Base       + 4;
+  localparam int DataOffset = CtrlOffset + 4;
+
+  assign rd_next = rd_q       + 1;
+  assign wr_next = wr_index_q + 1;
+  ```
+
+- **Bus width checks and byte lanes** use the same setting. A simple
+  immediate `assert` with a one-line failure action aligns both the comparison
+  and `else`. In a byte swap the offset on the left grows as the offset on
+  the right shrinks. Each side gets its own column.
+
+  ```systemverilog
+  initial begin
+    assert (AxiDataWidth == 8 * StrbWidth) else $fatal(1, "Invalid strobe count");
+    assert (OutWidth     == AxiDataWidth)  else $fatal(1, "Width mismatch");
+    assert (IdWidth      == ReqIdWidth)    else $fatal(1, "ID mismatch");
+  end
+
+  assign pixel_o[0  +: 8] = rgb_i[16 +: 8];
+  assign pixel_o[8  +: 8] = rgb_i[8  +: 8];
+  assign pixel_o[16 +: 8] = rgb_i[0  +: 8];
+  ```
+
+  A select needs the same direction (`+:` or `-:`) and dimension. A select
+  inside a lookup such as `lut[data[i +: 4]]` gets its own group. Ranges
+  with a plain colon keep their usual spacing.
+
+- **Matching wrappers and named connections** can expose one expression
+  for alignment. In these interrupt requests the reduction OR applies to
+  the entire mask. Changing one wrapper to `&(...)` starts a new group.
+
+  ```systemverilog
+  assign irq_rx  = |(rx_pending & rx_mask);
+  assign irq_tx  = |(tx_done    & tx_mask);
+  assign irq_dma = |(dma_errors & dma_mask);
+
+  stream_fifo u_fifo (
+    .clk_i  (clk_i                 ),
+    .rst_ni (rst_ni                ),
+    .push_i (in_valid  && in_ready ),
+    .pop_i  (out_valid && out_ready),
+    .data_i (pixel_o               ),
+    .data_o (pixel_q               )
+  );
+  ```
+
+  The FIFO handshakes share a column inside the port connections. An empty
+  or implicit connection interrupts the group. The formatter leaves
+  operators inside function arguments and deeper parentheses alone.
+
 - **Binary expressions keep explicit line breaks** before and after
   operators. New breaks follow the first explicit break in the chain.
   With no explicit break they go after the operator. Each row keeps its operands
@@ -302,10 +391,53 @@ We take the second, and the first only where the second cannot fit.
 
 ## Project options
 
-All settings below belong in `[fmt]` in `wirelace.toml`. Omit a key to use
-the defaults described above. `wirelace --init` writes the short template.
+Keep `profile`, `width`, `indent`, `max-pad` and `exclude` in `[fmt]`.
+Group other settings by topic. The names below are relative to `[fmt]`.
+For example, set `alignment` in `[fmt.instances]` for `instances.alignment`.
+In an override, use `[fmt.overrides.instances]`. Legacy flat keys are rejected.
+Omit a key to inherit the profile or the default. `wirelace --init` writes the short template.
 `wirelace --init --full` includes the options and their accepted values.
 Both commands leave an existing file untouched.
+
+### Settings by path
+
+Use one `[[fmt.overrides]]` table per rule. Write rules after the global
+settings. Relative paths start at the directory containing the selected
+configuration, including when you use `--config`.
+
+```toml
+[fmt]
+profile = "wirelace"
+width = 120
+exclude = ["rtl/generated"]
+
+[[fmt.overrides]]
+files = ["rtl/legacy", "sim/**/*.sv"]
+profile = "preserve"
+
+[[fmt.overrides]]
+files = ["rtl/legacy/bridge.sv"]
+indent = 4
+```
+
+Here the bridge uses the preserve profile, a width of 120 and four spaces
+per indent. A directory name includes its descendants. Use `rtl/*.sv`
+for one level or `rtl/**/*.sv` for all levels. Each matching rule applies
+in order. The last selected profile supplies the defaults. Explicit options
+from the project and matching rules take precedence, with later values
+winning. Keep `exclude` global. Files outside the configuration directory
+use the project settings.
+
+Run `wirelace --show-config rtl/legacy/bridge.sv` to see the settings
+for a path without reading or writing it. Use `--config FILE` to select
+a different configuration. The output is a reusable TOML snapshot of the
+selected profile and resolved formatting options. It omits selection rules
+and unlimited closing padding. An initial comment identifies excluded paths.
+
+For editor input use `wirelace --stdin-filename rtl/legacy/bridge.sv -`.
+The name is relative to the working directory and need not exist. Config
+discovery still starts at the working directory. Excluded input passes
+through unchanged. Plain `wirelace -` uses global settings.
 
 ### Profiles
 
@@ -316,7 +448,8 @@ If you start with `--init --full`, remove settings that should come from
 the profile. All profiles use spaces.
 
 - `wirelace` aligns trailing parameter and pattern commas, case bodies and
-  both ternary operators. Multiline patterns use one entry per line and
+  both ternary operators. It keeps existing breaks in concatenations.
+  Multiline patterns use one entry per line and
   aligned colons. Expression columns allow up to 32 spaces of padding.
 - `lowrisc` uses trailing instance commas, aligns opening parentheses and
   omits extra padding before port commas and signal semicolons. It prefers
@@ -332,64 +465,93 @@ the profile. All profiles use spaces.
 [fmt]
 profile = "wirelace"
 width = 120
+
+[fmt.declarations]
 align-parameter-commas = false
 ```
 
 ### Declarations, connections and regions
 
-- `instance-commas = "auto"` follows the first significant separator.
+- `declarations.align-struct-members` shares field and packed range columns
+  across sibling headings in a struct or union. Semicolons align inside
+  each group. `declarations.align-modport-commas` aligns trailing commas
+  inside each group of simple modport entries. A list that fits on one line
+  keeps ordinary spaces. Both settings are on by default and in `wirelace`.
+- `instances.close-max-pad` limits extra space before `)` in named connections.
+  Omit the key to keep a shared closing column wherever it fits. Set it
+  to `16` to split widely differing rows or `0` to keep closings tight.
+  The opening column still follows `instances.alignment`.
+- `instances.commas = "auto"` follows the first significant separator.
   Set `"leading"` for `,.port` or `"trailing"` for `.port (value),`.
   These settings apply to named parameter and port connections. A comment,
   standalone separator or conditional directive can pin a comma in place.
-- `instance-alignment = "both"` lines up both parentheses. `"open"` aligns
+- `instances.alignment = "both"` lines up both parentheses. `"open"` aligns
   just the opening parentheses and `"none"` keeps a single space before them.
-  `pad-empty-connections = false` keeps `()` together in `"both"` mode.
-- `align-semicolons` and `align-port-commas` default to `true`.
-  `align-parameter-commas` and `align-pattern-commas` default to `false`.
+  `instances.pad-empty-connections = false` keeps `()` together in `"both"` mode.
+- `declarations.align-semicolons` and `declarations.align-port-commas` default to `true`.
+  `declarations.align-parameter-commas` and `lists.align-pattern-commas` default to `false`.
   Each controls its own punctuation column. The last entry never gains
   a comma. Only commas at the ends of rows are padded, with at least one
   space when the limits permit. A struct type's members end in semicolons.
   Use the pattern settings for struct **values** written as `'{…}`.
-- `infer-regions = "attribute"` follows `(* wirelace_regions *)`. Use
+- `regions.infer = "attribute"` follows `(* wirelace_regions *)`. Use
   `"always"` to recognize existing indentation under ordinary comments
   in every file or `"never"` to ignore it even with the attribute.
   Explicit `// >` headings work in all three modes.
-- `region-alignment = "siblings"` shares columns across headings at the
+- `regions.alignment = "siblings"` shares columns across headings at the
   same level under the same parent. `"local"` measures each group separately.
 
 ### Expressions and control flow
 
-- `expression-max-pad` inherits `max-pad` when omitted. Set it to a larger
+- `expressions.max-pad` inherits `max-pad` when omitted. Set it to a larger
   value, such as `32`, to allow more space for trailing binary operators,
   ternary chains, case rows, pattern fields and trailing parameter or
   pattern commas. Set it to `0` to suppress this padding. The ordinary
   declaration columns, including a parameter's `=`, still use `max-pad`.
   The line width takes precedence over alignment.
-- `single-statement = "preserve"` keeps a break before an unbraced
+- `statements.single-statement = "preserve"` keeps a break before an unbraced
   branch or loop body. `"expand"` puts the statement on the next line.
   `"compact"` puts it beside its header when it fits and comments allow it.
   The formatter never adds or removes `begin` and `end`.
-- `case-alignment = "none"` keeps the colon against its label.
+- `statements.case-alignment = "none"` keeps the colon against its label.
   `"body"` aligns statement starts, while `"colon"` aligns colons as well.
   Adjacent one-line arms can share assignment columns. Blocks, wrapped
   rows, standalone comments and blank lines interrupt an alignment run.
-- `ternary-alignment = "none"` preserves ordinary spacing.
-  In multiline chains `"question"` aligns the `?` operators.
-  `"both"` also aligns the `:` operators and places the last alternative
-  under the values when the padding fits. An explicit break just after
-  a question mark keeps its own layout.
-- `concat-layout` and `pattern-layout` default to `"compact"`.
+- `expressions.align-indices` compares adjacent direct references to
+  the same array or dotted field with the same sequence of dimensions.
+  It right-aligns decimal bounds, e.g. `req.data[ 7: 0]` under
+  `req.data[31:24]`. Assignment targets, values and named connections
+  have separate columns. The same rule applies to single variable and
+  parameter initializers, independently of `expressions.align-operators`.
+  The full path must match. A macro, based literal, computed index, index
+  before a dot, indexed part select or blank line ends a run.
+- `expressions.ternary-alignment` controls multiline chains and defaults to
+  `"none"`. `expressions.inline-ternary-alignment` controls single ternaries
+  in adjacent assignments, simple case arms and named connections. It
+  defaults to `"both"`. As with numeric indices, only `wirelace` and the
+  no-profile configuration enable this by default.
+  `"question"` aligns the `?` operators.
+  `"both"` also aligns the `:` operators and places a wrapped alternative
+  under the first value when the padding fits. A plain assignment, a
+  standalone comment or a blank line ends the group. An explicit break
+  just after a question mark keeps its own layout.
+- `lists.concat-layout` and `lists.pattern-layout` default to `"compact"`.
   `"preserve"` keeps breaks at braces and between entries, including
   rows with several entries. A long row can still wrap further.
   `"vertical"` gives each entry its own line in multiline lists.
   Short single-line lists can stay on one line. Nested lists follow
   the policy for their own kind. Selects inside `[]` stay tight.
-- `pattern-alignment = "value"` lines up values after keyed fields.
+  In a concatenation, a comma at the start of a line keeps that line
+  break even in `"compact"` mode. The opening brace and leading commas
+  share a column when the first value follows the brace. The values
+  line up after a single space. This rule is independent of
+  `instances.commas`, including inside a named connection.
+- `lists.pattern-alignment = "value"` lines up values after keyed fields.
   `"colon"` aligns the colons, and `"none"` leaves a single space
   after each colon.
 
-For example, enable both trailing comma columns and set `pattern-layout`
-to `"vertical"` and `pattern-alignment` to `"colon"` to get this layout.
+For example, enable both trailing comma columns and set `lists.pattern-layout`
+to `"vertical"` and `lists.pattern-alignment` to `"colon"` to get this layout.
 
 ```systemverilog
 module d #(

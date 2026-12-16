@@ -1,41 +1,53 @@
 [fmt]
-# Optional base: wirelace | lowrisc | preserve | compact
-# Keep only the settings you want to override when using a profile.
-# profile = "wirelace"
+# profile = "wirelace"  # wirelace | lowrisc | preserve | compact
+# Keep only explicit exceptions when using a profile.
 width = 100
 indent = 2
 max-pad = 12
-# Inherit max-pad unless set. Use a larger limit for long expressions.
-# expression-max-pad = 32
 exclude = []
 
-# Placement of movable commas in named parameter and port connections. auto | leading | trailing
-instance-commas = "auto"
-# Which parentheses to align for named connections. both | open | none
-instance-alignment = "both"
-# Include empty connections in the closing parenthesis column.
-pad-empty-connections = true
-# Align trailing semicolons on signal declarations.
+[fmt.regions]
+# Infer ordinary headings under a file attribute, always, or never.
+infer = "attribute"
+alignment = "siblings" # siblings | local
+
+[fmt.declarations]
 align-semicolons = true
-# Align trailing commas on ANSI port declarations.
 align-port-commas = true
-# Align trailing commas in module parameter declarations.
 align-parameter-commas = false
-# Align trailing commas of assignment pattern entries.
-align-pattern-commas = false
-# When indentation under ordinary comments starts a region. attribute | always | never
-infer-regions = "attribute"
-# Share alignment across sibling regions or keep it local. siblings | local
-region-alignment = "siblings"
-# Placement of a single statement after a conditional or loop. preserve | expand | compact
-single-statement = "preserve"
-# Align one-line case items by body or colon. none | body | colon
-case-alignment = "none"
-# Align operators in multiline conditional chains. none | question | both
+align-struct-members = true
+align-modport-commas = true
+
+[fmt.instances]
+commas = "auto" # auto | leading | trailing
+alignment = "both" # both | open | none
+pad-empty-connections = true
+# Omit to keep the shared closing column across long connections.
+# close-max-pad = 16
+
+[fmt.expressions]
+# Inherit fmt.max-pad unless set.
+# max-pad = 32
+align-operators = false
+align-indices = true
+# Set each to none, question or both.
 ternary-alignment = "none"
-# Line breaks in concatenations. compact | preserve | vertical
-concat-layout = "compact"
-# Line breaks in assignment patterns. compact | preserve | vertical
-pattern-layout = "compact"
-# Column to align in keyed assignment patterns. value | colon | none
-pattern-alignment = "value"
+inline-ternary-alignment = "both"
+
+[fmt.statements]
+single-statement = "preserve" # preserve | expand | compact
+case-alignment = "none" # none | body | colon
+
+[fmt.lists]
+concat-layout = "compact" # compact | preserve | vertical
+pattern-layout = "compact" # compact | preserve | vertical
+pattern-alignment = "value" # value | colon | none
+align-pattern-commas = false
+
+# Optional ordered rules relative to this file. Keep exclude global.
+# [[fmt.overrides]]
+# files = ["rtl/legacy/**", "rtl/bridge.sv"]
+# profile = "preserve"
+# indent = 4
+# [fmt.overrides.expressions]
+# align-indices = false

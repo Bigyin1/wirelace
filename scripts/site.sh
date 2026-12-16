@@ -15,88 +15,82 @@ code_tab() {
     printf '    ```\n\n'
 }
 
-render_example() {
-    local sample="site/samples/$1.sv.in" profile config
-    printf '## %s\n\n%s\n\n' "$2" "$3"
+for sample in site/samples/*.sv.in; do
+    name=${sample##*/}
+    dest="$work/${name%.sv.in}"
+    mkdir "$dest"
     for profile in "${profiles[@]}" default; do
         config="examples/$profile.toml"
         if [[ $profile == default ]]; then config="$work/default.toml"; fi
-        "$binary" --config "$config" - < "$sample" > "$work/output.sv" 2>"$work/diagnostics" || {
-            cat "$work/diagnostics" >&2
-            exit 1
-        }
-        if [[ -s "$work/diagnostics" ]]; then
+        if ! "$binary" --config "$config" - < "$sample" > "$dest/$profile" 2>"$work/diagnostics" ||
+           [[ -s "$work/diagnostics" ]]; then
             echo "Unexpected diagnostic in $sample ($profile)" >&2
             cat "$work/diagnostics" >&2
             exit 1
         fi
-        "$binary" --config "$config" --check - < "$work/output.sv" || {
+        "$binary" --config "$config" --check - < "$dest/$profile" || {
             echo "Unstable output in $sample ($profile)" >&2
             exit 1
         }
-        code_tab "$profile" systemverilog "$work/output.sv"
-        if [[ $profile == wirelace ]]; then
-            code_tab Input systemverilog "$sample"
-        fi
     done
-}
+done
 
-{
-    cat site/gallery.md
-    printf '\n'
-    render_example bridge 'AXI and APB ports' \
-        'Use nested headings to browse the address and data channels separately. The AXI ports share a name column. The APB group has its own terminator column.'
-    render_example storage 'Multidimensional signals' \
-        'Each packed dimension has separate columns. Unpacked dimensions stay with the name.'
-    render_example instance 'Named connections' \
-        'The first separator selects leading commas in auto mode. Try lowrisc to move eligible commas to the preceding line. Shorthand ports and empty connections keep their meaning.'
-    render_example parameters 'Parameters and struct values' \
-        'Compare the trailing commas after parameter values with the commas between the fields of the assignment pattern.'
-    render_example mux 'Ternary chains' \
-        'The wirelace profile aligns both operators and puts the final alternative under the selected values if it fits.'
-    render_example decode 'Case arms' \
-        'Short assignments can share columns. A block interrupts the run, so the statements in the block align independently.'
-    render_example branches 'Branch and loop bodies' \
-        'The lowrisc and compact profiles join short statements with their conditions. A line comment can force a break.'
-    render_example concat 'Concatenations and replication' \
-        'Choose preserve to keep several entries together on each source row. Replication counts stay next to the repeated group.'
-    render_example expressions 'Long expressions' \
-        'The wirelace profile allows 32 spaces of padding for expression columns. The declaration limit remains independent.'
-    render_example groups 'Indentation under ordinary comments' \
-        'The preserve profile infers groups even without the file attribute. Deliberate indentation distinguishes a heading from an ordinary comment.'
-    render_example directives 'Macros and conditional ports' \
-        'The comma before the optional connection stays inside its preprocessor branch. The closing directive stays at the margin.'
-    render_example skip 'Hand-aligned tables' \
-        'Use the skip attribute on the whole assignment to keep a custom truth table intact while formatting surrounding code.'
-} > site/content/gallery.md
+cargo build --quiet --locked --profile dist --target wasm32-unknown-unknown -p wirelace-web
+cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/dist/wirelace_web.wasm" site/content/assets/
+uv run --project site --locked python site/generate.py "$work"
+npm --prefix site run build
+node site/licenses.mjs
 
 {
     cat site/profiles.md
     printf '\n'
     for profile in "${profiles[@]}"; do
-        code_tab "$profile" toml "crates/cli/src/profiles/$profile.toml"
+        {
+            printf '[fmt]\n'
+            sed 's/^\[/[fmt./' "crates/cli/src/profiles/$profile.toml"
+        } > "$work/profile.toml"
+        "$binary" --config "$work/profile.toml" - </dev/null >/dev/null
+        code_tab "$profile" toml "$work/profile.toml"
     done
 } > site/content/profiles.md
 
 {
-    printf '# Command and style reference\n\n```text\n'
+    printf '# Command line\n\n```text\n'
     "$binary" --help
     printf '```\n\n'
-    "$binary" --style | sed '1d'
+    printf '[Formatting rules](style.md) · [Configuration](configuration.md)\n'
 } > site/content/reference.md
 
-"$binary" --config examples/wirelace.toml - < site/samples/storage.sv.in > "$work/storage"
+# Keep the website and the offline guide on the same text.
+"$binary" --style > "$work/style.md"
+sed '/^## Project options$/,$d' "$work/style.md" > site/content/style.md
+sed -n '/^### Settings by path$/,/^### Profiles$/p' "$work/style.md" |
+    sed '1s/^###/#/; $d' > site/content/paths.md
+sed -n '/^## Project options$/,$p' "$work/style.md" |
+    sed '1s/^## Project options/# wirelace.toml/
+         /^### Settings by path$/,/^### Profiles$/ {
+             /^### Profiles$/!d
+         }
+         /^### /s/^###/##/' > site/content/configuration.md
+
 {
     sed '/<!-- storage -->/,$d' site/index.md
     printf '```systemverilog title="storage.sv · wirelace"\n'
-    cat "$work/storage"
+    cat "$work/storage/wirelace"
     printf '```\n'
     sed '1,/<!-- storage -->/d' site/index.md
 } > site/content/index.md
+for page in site/content/{index,gallery}.md; do
+    sed '/<!-- finder -->/ {
+        r site/finder.html
+        d
+    }' "$page" > "$work/linked.md"
+    mv "$work/linked.md" "$page"
+done
 
 cd site
 case "${1:-build}" in
-    build) uv run --locked zensical build --clean --strict ;;
-    serve) uv run --locked zensical serve ;;
+    build) uv run --locked zensical build -f generated.toml --clean --strict ;;
+    serve) uv run --locked zensical serve -f generated.toml ;;
     *) echo 'Usage: bash scripts/site.sh [build|serve]' >&2; exit 2 ;;
 esac

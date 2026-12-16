@@ -806,7 +806,7 @@ fn instances<T: Tokens>(parser: &mut Parser<T>) {
             dimension(parser);
         }
         if parser.at(L_PAREN) {
-            arguments(parser);
+            super::expr::argument_list(parser, Scope::Connections);
         }
         parser.complete(one, INSTANCE);
 
@@ -1209,27 +1209,56 @@ pub(super) fn elements<T: Tokens>(parser: &mut Parser<T>, scope: Scope) {
     }
 }
 
+/// A following macro or explicit connection on a fresh line can start a
+/// new row without a visible comma. Leave ambiguous `.field` selects alone.
+fn macro_connection<T: Tokens>(parser: &Parser<T>) -> bool {
+    let Some(len) = parser.macro_call() else {
+        return false;
+    };
+    let next = len as usize;
+    let row = match parser.kind(next) {
+        TICK_IDENT => true,
+        DOT => {
+            parser.kind(next + 1) == STAR
+                || (is_name(parser.kind(next + 1)) && parser.kind(next + 2) == L_PAREN)
+        }
+        _ => false,
+    };
+    row && parser.tokens.line_break_before(next)
+}
+
 /// Parses one entry of the list the scope names, falling back to verbatim
 /// recovery if no rule matches, and the comma after it.
 pub(super) fn element<T: Tokens>(parser: &mut Parser<T>) {
-    // A macro among arguments stands for an expression far more often than
-    // for arguments of its own.
+    // A macro may include its own comma. Keep the next connection out of
+    // the expression parser, which would take its dot for a field select.
+    let connections = parser.scope == Scope::Connections;
+    if connections && parser.at(TICK_IDENT) && macro_connection(parser) {
+        let arg = parser.start();
+        super::expr::primary(parser);
+        parser.complete(arg, ARG);
+        return;
+    }
+    let arguments = connections || matches!(parser.scope, Scope::Arguments { .. });
     let preprocessed = parser.at(TICK_IDENT)
-        && !(matches!(parser.scope, Scope::Arguments { .. }) && parser.macro_call().is_some())
+        && !(arguments && parser.macro_call().is_some())
         && preprocessor::any(parser);
     // Only an argument may be empty; a branch may open with the comma that
     // ends the entry before it.
-    let empty = parser.at(COMMA) && !matches!(parser.scope, Scope::Arguments { .. });
+    let empty = parser.at(COMMA) && !arguments;
     if !preprocessed && !empty {
         let before = parser.snapshot();
+        let named = connections && parser.at(DOT);
         let taken = match parser.scope {
             Scope::Parameters { types } => param_port(parser, types),
-            Scope::Arguments { values } => Some(argument(parser, values)),
+            Scope::Connections | Scope::Arguments { .. } => Some(argument(parser, parser.scope)),
             Scope::Ports { formals } => port(parser, formals),
             Scope::Modport { methods } => modport_entry(parser, methods),
             _ => port(parser, false),
         };
-        let ends = matches!(parser.kind(0), COMMA | R_PAREN | EOF) || holds_entries(parser);
+        let ends = matches!(parser.kind(0), COMMA | R_PAREN | EOF)
+            || holds_entries(parser)
+            || (named && parser.macro_call().is_some() && parser.tokens.line_break_before(0));
         if taken.is_none() || !ends {
             parser.rollback(before);
             verbatim(parser, Context::Element);
@@ -1238,10 +1267,8 @@ pub(super) fn element<T: Tokens>(parser: &mut Parser<T>) {
     if parser.at(COMMA) {
         parser.bump();
         // `(a, )` ends in an empty argument.
-        if let Scope::Arguments { values } = parser.scope
-            && parser.at(R_PAREN)
-        {
-            argument(parser, values);
+        if arguments && parser.at(R_PAREN) {
+            argument(parser, parser.scope);
         }
     }
 }

@@ -1,7 +1,16 @@
-expression-max-pad = 32
+[expressions]
+max-pad = 32
+align-operators = true
+ternary-alignment = "both"
+
+[declarations]
 align-parameter-commas = true
+
+[lists]
+concat-layout = "preserve"
 align-pattern-commas = true
 pattern-layout = "vertical"
 pattern-alignment = "colon"
+
+[statements]
 case-alignment = "body"
-ternary-alignment = "both"

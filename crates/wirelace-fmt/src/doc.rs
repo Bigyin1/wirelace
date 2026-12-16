@@ -38,6 +38,10 @@ pub(crate) enum Doc {
     /// A preserved expression break. A fill must not pack the first line
     /// of this expression after the previous argument on a second pass.
     ExprLine,
+    /// A break just inside the braces of a preserved concatenation. When
+    /// looking ahead from a preceding group, still measure the first element
+    /// as in the hanging layout that may have produced this break.
+    BraceLine,
     /// A line break with one empty line after it. Two never make two empty
     /// lines: they merge like any other separation.
     BlankLine,
@@ -48,11 +52,15 @@ pub(crate) enum Doc {
     Flat(Box<Doc>),
     /// Lines broken inside start one level further in.
     Indent(Box<Doc>),
+    /// A fixed number of columns for a prefix, independent of the indent setting.
+    IndentBy(usize, Box<Doc>),
     /// Lines broken inside start at column 0, however far in the rest is.
     Margin(Box<Doc>),
     /// Lines broken inside start at the column its first text does, under
     /// it.
     Align(Box<Doc>),
+    /// Align a broken alternative under the true value if the limits allow it.
+    AlignValues(Box<Doc>),
     /// The first, unless a line of it would pass the width or be aligned
     /// past half of it; then the second.
     /// The two are the same when flat.
@@ -71,10 +79,16 @@ pub(crate) enum Doc {
     /// The end of a cell in the given column of the innermost enclosing
     /// table. Outside one, it is nothing.
     Cell(usize),
+    /// An assignment target followed by this many columns before the equals sign.
+    Assignment(u8),
     /// A cell only when the group's optional line breaks are taken.
     BreakCell(usize),
     /// A declaration or connection cell with a specific alignment rule.
     Mark(Column),
+    /// Optional operator cells belong to the enclosing row, even when a
+    /// binary chain creates an inner table for its own line breaks.
+    BeginOperators,
+    EndOperators,
     /// A comment that ends its line, which no group measures: it may pass
     /// the width, since breaking the code before it would not shorten it.
     /// It starts the last column of the innermost enclosing table.
@@ -90,6 +104,14 @@ pub(crate) enum Doc {
 impl Doc {
     pub(crate) fn text(text: impl Into<String>) -> Doc {
         Doc::Text(text.into())
+    }
+
+    pub(crate) fn operator_row(self, marked: bool) -> Doc {
+        if marked {
+            Doc::concat([Doc::BeginOperators, self, Doc::EndOperators])
+        } else {
+            self
+        }
     }
 
     pub(crate) fn group(doc: Doc) -> Doc {
@@ -122,6 +144,10 @@ impl Doc {
 
     pub(crate) fn expression_table(doc: Doc) -> Doc {
         Doc::Table(Box::new(doc), Padding::Expression, 1)
+    }
+
+    pub(crate) fn record_table(doc: Doc) -> Doc {
+        Doc::Table(Box::new(doc), Padding::Record, 1)
     }
 
     pub(crate) fn declaration_table(doc: Doc) -> Doc {
@@ -219,6 +245,7 @@ pub(crate) struct Layout {
     pub indent: usize,
     pub max_pad: usize,
     pub expression_pad: usize,
+    pub close_pad: Option<usize>,
     pub region_alignment: crate::RegionAlignment,
     /// What ends a line the printer breaks. A line break inside a token is
     /// the token's own, and written as it was.
@@ -322,6 +349,12 @@ impl<'a> Command<'a> {
     }
 }
 
+struct OperatorRow {
+    line: usize,
+    start: usize,
+    table: Option<(usize, Padding)>,
+}
+
 struct Printer {
     layout: Layout,
     out: String,
@@ -346,6 +379,7 @@ struct Printer {
     /// to start past half of it.
     cramped: bool,
     cells: Vec<Cell>,
+    operator_rows: Vec<OperatorRow>,
     /// The cells that end at the start of the line not yet written, each
     /// with nothing in it.
     leading: Vec<(usize, Padding, Column)>,
@@ -374,6 +408,7 @@ impl Printer {
             anchor: None,
             cramped: false,
             cells: Vec::new(),
+            operator_rows: Vec::new(),
             leading: Vec::new(),
             continuations: Vec::new(),
             comments: Vec::new(),
@@ -400,12 +435,22 @@ impl Printer {
                     continue;
                 }
             };
+            // Chains have nested tables for their own breaks. Marks on
+            // a single-line expression belong to its outer row instead.
+            let command = if matches!(doc, Doc::Mark(index) if index.operator()) {
+                Command {
+                    table: self.operator_rows.last().and_then(|row| row.table),
+                    ..command
+                }
+            } else {
+                command
+            };
             match doc {
                 Doc::Text(text) => self.text(text),
                 Doc::Space => self.space(),
                 Doc::Line if mode == Mode::Flat => self.space(),
                 Doc::SoftLine if mode == Mode::Flat => {}
-                Doc::Line | Doc::SoftLine | Doc::HardLine | Doc::ExprLine => {
+                Doc::Line | Doc::SoftLine | Doc::HardLine | Doc::ExprLine | Doc::BraceLine => {
                     self.lines(1, command.line_indent(self.region_indent), anchor)
                 }
                 Doc::BlankLine => self.lines(2, command.line_indent(self.region_indent), anchor),
@@ -423,6 +468,10 @@ impl Printer {
                 }),
                 Doc::Indent(doc) => stack.push(Command {
                     indent: indent + self.layout.indent,
+                    ..command.inner(doc)
+                }),
+                Doc::IndentBy(columns, doc) => stack.push(Command {
+                    indent: indent + columns,
                     ..command.inner(doc)
                 }),
                 Doc::Margin(doc) => stack.push(Command {
@@ -444,6 +493,28 @@ impl Printer {
                         anchor,
                         ..command.inner(doc)
                     });
+                }
+                Doc::AlignValues(doc) => {
+                    let fallback = command.inner(doc);
+                    let (column, anchor) = self.alignment();
+                    let aligned = Command {
+                        indent: column,
+                        region_base: command.region_base.map(|_| self.region_indent),
+                        anchor,
+                        ..fallback
+                    };
+                    // A short alternative can fit even past the midpoint.
+                    // Measure its width without the hanging-list heuristic.
+                    let fits = mode == Mode::Break
+                        && column.saturating_sub(indent) <= self.layout.expression_pad
+                        && self.fits_printed(
+                            Command {
+                                anchor: None,
+                                ..aligned
+                            },
+                            &stack,
+                        );
+                    stack.push(if fits { aligned } else { fallback });
                 }
                 Doc::Fill(parts) => self.fill(command, parts, &mut stack),
                 Doc::Prefer(first, otherwise) => {
@@ -471,6 +542,28 @@ impl Printer {
                         ..command.inner(doc)
                     });
                 }
+                Doc::BeginOperators => {
+                    let line = self.line
+                        + match self.gap {
+                            Gap::Lines { count, .. } => count,
+                            _ => 0,
+                        };
+                    self.operator_rows.push(OperatorRow {
+                        line,
+                        start: self.cells.len(),
+                        table: command.table,
+                    });
+                }
+                Doc::EndOperators => {
+                    // A trial may start after the opening marker.
+                    if let Some(OperatorRow { line, start, .. }) = self.operator_rows.pop()
+                        && line != self.line
+                    {
+                        self.cells
+                            .extract_if(start.., |cell| cell.index.operator())
+                            .for_each(drop);
+                    }
+                }
                 Doc::InlineRow(row) => {
                     let start = self.cells.len();
                     let first = self.line
@@ -491,15 +584,16 @@ impl Printer {
                         }
                     }
                 }
-                Doc::Mark(index) => self.cell(command.table, *index),
-                Doc::Cell(index) => self.cell(command.table, Column::At(*index)),
+                Doc::Mark(index) => self.cell(command.table, *index, 0),
+                Doc::Assignment(prefix) => self.cell(command.table, Column::At(0), *prefix),
+                Doc::Cell(index) => self.cell(command.table, Column::At(*index), 0),
                 Doc::BreakCell(index) => {
                     if mode == Mode::Break {
-                        self.cell(command.table, Column::At(*index));
+                        self.cell(command.table, Column::At(*index), 0);
                     }
                 }
                 Doc::Trailing(doc) => {
-                    self.cell(command.table, Column::Comment);
+                    self.cell(command.table, Column::Comment, 0);
                     self.comments.push(self.out.len());
                     let start = self.continuations.len();
                     // What it passes the width by does not cramp a trial.
@@ -667,18 +761,24 @@ impl Printer {
                 }
                 Doc::SoftLine
                 | Doc::Cell(_)
+                | Doc::Assignment(_)
                 | Doc::BreakCell(_)
+                | Doc::BeginOperators
+                | Doc::EndOperators
                 | Doc::Mark(_)
                 | Doc::Trailing(_) => continue,
-                Doc::ExprLine => return mode == Mode::Break,
+                Doc::BraceLine if mode == Mode::Break => continue,
+                Doc::ExprLine | Doc::BraceLine => return mode == Mode::Break,
                 Doc::HardLine | Doc::BlankLine | Doc::StartRegion(_) | Doc::EndRegions(_) => {
                     return mode == Mode::Break || first_line;
                 }
                 Doc::Group(inner)
                 | Doc::Prefer(inner, _)
                 | Doc::Indent(inner)
+                | Doc::IndentBy(_, inner)
                 | Doc::Margin(inner)
                 | Doc::Align(inner)
+                | Doc::AlignValues(inner)
                 | Doc::Table(inner, _, _)
                 | Doc::InlineRow(inner)
                 | Doc::TableRows(inner, _) => {
@@ -723,14 +823,14 @@ impl Printer {
     /// Notes where a cell of `table` ends: after the last text, and before
     /// any separation still pending. A cell at the start of a line is empty,
     /// and ends after the indentation once that is written.
-    fn cell(&mut self, table: Option<(usize, Padding)>, index: Column) {
+    fn cell(&mut self, table: Option<(usize, Padding)>, index: Column, prefix: u8) {
         let Some((table, padding)) = table else {
             return;
         };
         // A wrapped declaration moves with its first name. Padding its
         // continuation again can overrun the margin or split a comment run.
         if self.anchor.is_some()
-            && matches!(padding, Padding::Declaration)
+            && matches!(padding, Padding::Declaration | Padding::Record)
             && matches!(index, Column::Semicolon | Column::Comment)
         {
             return;
@@ -752,6 +852,7 @@ impl Printer {
             line: self.line,
             offset: self.out.len() - space,
             column: self.column - space,
+            prefix,
             empty: false,
         });
     }
@@ -842,6 +943,7 @@ impl Printer {
                         line: self.line,
                         offset: self.out.len(),
                         column: indent,
+                        prefix: 0,
                         empty: true,
                     });
                 }
@@ -979,6 +1081,7 @@ mod tests {
                 indent: 2,
                 max_pad: 12,
                 expression_pad: 12,
+                close_pad: None,
                 region_alignment: crate::RegionAlignment::Siblings,
                 newline: "\n",
             },

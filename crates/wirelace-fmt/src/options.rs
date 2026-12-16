@@ -1,6 +1,6 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum InstanceCommas {
     Auto,
@@ -8,7 +8,7 @@ pub enum InstanceCommas {
     Trailing,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum InstanceAlignment {
     Both,
@@ -16,7 +16,7 @@ pub enum InstanceAlignment {
     None,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum InferRegions {
     Attribute,
@@ -24,14 +24,14 @@ pub enum InferRegions {
     Never,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RegionAlignment {
     Siblings,
     Local,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SingleStatement {
     Preserve,
@@ -39,7 +39,7 @@ pub enum SingleStatement {
     Compact,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CaseAlignment {
     None,
@@ -47,7 +47,7 @@ pub enum CaseAlignment {
     Colon,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TernaryAlignment {
     None,
@@ -55,7 +55,7 @@ pub enum TernaryAlignment {
     Both,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ListLayout {
     Compact,
@@ -63,7 +63,7 @@ pub enum ListLayout {
     Vertical,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PatternAlignment {
     Value,
@@ -72,7 +72,7 @@ pub enum PatternAlignment {
 }
 
 /// What a project may set about the layout [`crate::format()`] writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Options {
     /// The columns a line may take.
@@ -109,8 +109,20 @@ pub struct Options {
     pub single_statement: SingleStatement,
     /// Align one-line case items by body or colon.
     pub case_alignment: CaseAlignment,
-    /// Align operators in multiline conditional chains.
+    /// Align ternary operators in multiline chains.
     pub ternary_alignment: TernaryAlignment,
+    /// Align matching binary operators across adjacent single-line rows.
+    pub align_operators: bool,
+    /// Right-align decimal indices on repeated references to the same array.
+    pub align_indices: bool,
+    /// Apply declaration columns to simple record members.
+    pub align_struct_members: bool,
+    /// Align commas on simple modport rows.
+    pub align_modport_commas: bool,
+    /// Maximum additional spaces before a closing connection parenthesis.
+    pub instance_close_max_pad: Option<usize>,
+    /// Align single ternaries in assignments, case arms and named connections.
+    pub inline_ternary_alignment: TernaryAlignment,
     /// Line breaks in concatenations.
     pub concat_layout: ListLayout,
     /// Line breaks in assignment patterns.
@@ -137,6 +149,12 @@ impl Default for Options {
             region_alignment: RegionAlignment::Siblings,
             single_statement: SingleStatement::Preserve,
             case_alignment: CaseAlignment::None,
+            align_operators: false,
+            align_indices: true,
+            align_struct_members: true,
+            align_modport_commas: true,
+            instance_close_max_pad: None,
+            inline_ternary_alignment: TernaryAlignment::Both,
             ternary_alignment: TernaryAlignment::None,
             concat_layout: ListLayout::Compact,
             pattern_layout: ListLayout::Compact,
@@ -146,6 +164,12 @@ impl Default for Options {
 }
 
 impl Options {
+    pub(crate) fn case_expressions(&self) -> bool {
+        self.align_operators
+            || self.align_indices
+            || self.inline_ternary_alignment != TernaryAlignment::None
+    }
+
     pub(crate) fn expression_pad(&self) -> usize {
         self.expression_max_pad.unwrap_or(self.max_pad)
     }

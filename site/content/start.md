@@ -26,6 +26,7 @@ export PATH="$PWD/target/release:$PATH"
 Start with a preview. The last command rewrites the file.
 
 ```sh
+wirelace --show-config rtl/bridge.sv
 wirelace --diff rtl/bridge.sv
 wirelace --check rtl/bridge.sv
 wirelace rtl/bridge.sv
@@ -52,6 +53,18 @@ exclude = ["vendor", "rtl/generated/**"]
 WireLace looks upwards from the working directory to the Git root.
 Use `--config PATH` to select a file explicitly. Exclusions are relative to
 the configuration directory.
+
+## Editor integration
+
+Run the formatter from the project root and send the buffer on standard
+input. Use the current file path for overrides and exclusions.
+
+```sh
+wirelace --stdin-filename rtl/legacy/bridge.sv -
+```
+
+Use stdout as the replacement text only on success. Keep diagnostics
+on stderr separate. See [settings by path](paths.md).
 
 ## Check a design in CI
 

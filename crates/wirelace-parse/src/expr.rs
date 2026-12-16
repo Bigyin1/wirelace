@@ -8,7 +8,7 @@
 use super::event::Completed;
 use super::source::{Position, Tokens};
 use super::stmt::is_assignment;
-use super::{Parser, preprocessor};
+use super::{Parser, Scope, preprocessor};
 use wirelace_syntax::{SyntaxKind, SyntaxKind::*};
 use wirelace_text::Span;
 
@@ -652,28 +652,29 @@ fn index<T: Tokens>(parser: &mut Parser<T>) {
 
 /// Parses parenthesized subroutine or port arguments `(arg1, .port(expr), ...)`.
 pub(super) fn arguments<T: Tokens>(parser: &mut Parser<T>) {
-    argument_list(parser, false);
+    argument_list(parser, Scope::Arguments { values: false });
 }
 
 /// Parses the values a `#(...)` gives a module's or a class's parameters.
 pub(super) fn parameter_values<T: Tokens>(parser: &mut Parser<T>) {
-    argument_list(parser, true);
+    argument_list(parser, Scope::Arguments { values: true });
 }
 
-fn argument_list<T: Tokens>(parser: &mut Parser<T>, values: bool) {
+pub(super) fn argument_list<T: Tokens>(parser: &mut Parser<T>, scope: Scope) {
     let list = parser.start();
     parser.bump();
     // `()` holds one empty argument, as `(a, )` holds two.
     if parser.at(R_PAREN) {
-        argument(parser, values);
+        argument(parser, scope);
     }
-    super::elements(parser, super::Scope::Arguments { values });
+    super::elements(parser, scope);
     parser.complete(list, ARG_LIST);
 }
 
 /// Parses one argument: positional, named, `.*`, or empty. A connection may
-/// carry attributes; `values` for a parameter's value.
-pub(super) fn argument<T: Tokens>(parser: &mut Parser<T>, values: bool) -> Completed {
+/// carry attributes. A parameter override can also supply a type.
+pub(super) fn argument<T: Tokens>(parser: &mut Parser<T>, scope: Scope) -> Completed {
+    let values = matches!(scope, Scope::Arguments { values: true });
     let argument = parser.start();
     attributes(parser);
     if parser.at(DOT) {

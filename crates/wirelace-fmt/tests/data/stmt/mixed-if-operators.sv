@@ -1,4 +1,4 @@
-// Mixed operators share the same column at the same indentation.
+// Mixed operators align their equals signs at the same indentation.
 (* wirelace_regions *)
 module accumulators;
   // Updates

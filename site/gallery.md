@@ -1,11 +1,11 @@
-# Example gallery
+# Find a rule
 
-Switch tabs to compare the same input across profiles. **default** means
-there is no profile in the project configuration. Select a tab once to
-change the other examples too.
+<!-- finder -->
 
-Every output comes from the WireLace executable built with these pages.
-A second pass checks that the result is stable. These small RTL fragments
-illustrate layout and omit unrelated declarations.
+Select **Input** to see the source. Pick a profile to compare its output
+across the page. Every example runs through WireLace twice when the site
+builds. A second pass must leave the result unchanged.
 
-[Compare profile settings](profiles.md) · [Browse example inputs](https://github.com/Bigyin1/wirelace/tree/main/site/samples)
+These short examples omit unrelated declarations. Start with
+[modules and design units](examples/basics.md) for the basic layout or
+[compare profile settings](profiles.md) before choosing a project style.

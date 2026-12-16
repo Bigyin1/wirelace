@@ -1,0 +1,51 @@
+module interrupt_controller #(
+parameter int unsigned Sources=32,
+localparam int unsigned Bits=$clog2(Sources)
+)(
+ // > Clock
+ input logic clk_i,
+ input logic rst_ni,
+ // > Events
+ input logic [Sources-1:0] level_i,
+ input logic [Sources-1:0] enable_i,
+ input logic [Sources-1:0] force_i,
+ input logic [Sources-1:0] clear_i,
+ // > Notification
+ output logic irq_o,
+ output logic [Bits-1:0] id_o,
+ output logic [Sources-1:0] pending_o
+);
+// > Pending state
+logic [Sources-1:0] pending_d;
+logic [Sources-1:0] pending_q;
+// > Arbitration
+logic [Sources-1:0] requests;
+logic found;
+
+always_comb begin
+pending_d=pending_q;
+pending_d&=~clear_i;
+pending_d|=level_i;
+pending_d|=force_i;
+end
+
+always_ff @(posedge clk_i or negedge rst_ni) begin
+if(!rst_ni)pending_q<='0;
+else pending_q<=pending_d;
+end
+
+assign requests=pending_q&enable_i;
+assign pending_o=pending_q;
+assign irq_o=|requests;
+
+always_comb begin
+found=1'b0;
+id_o='0;
+for(int i=0;i<Sources;i++)begin
+if(requests[i]&&!found)begin
+id_o=Bits'(i);
+found=1'b1;
+end
+end
+end
+endmodule
