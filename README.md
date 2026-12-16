@@ -8,7 +8,7 @@ the preprocessor sees equivalent tokens before writing a file.
 
 Download a [native archive](https://github.com/Bigyin1/wirelace/releases/latest)
 for your platform, verify it against `SHA256SUMS`, and place the executable
-on your PATH. For CentOS 7 x86-64, use the `centos7-x86_64` archive.
+on your PATH.
 
 With Python 3.10 or newer, install the same command from PyPI.
 
