@@ -33,8 +33,22 @@ struct Command {
     #[usage(long, exclusive)]
     style: bool,
     /// Create wirelace.toml in the current directory
-    #[usage(long, exclusive)]
+    #[usage(
+        long,
+        conflicts(
+            "--check",
+            "--diff",
+            "--config",
+            "--jobs",
+            "--filelist",
+            "--filelist-relative",
+            "files"
+        )
+    )]
     init: bool,
+    /// Include all formatting options and their defaults with --init
+    #[usage(long, requires("--init"))]
+    full: bool,
     #[usage(flatten)]
     sources: sources::Sources,
     /// List files that need formatting without modifying them
@@ -71,7 +85,7 @@ impl Command {
             return Ok(true);
         }
         if self.init {
-            init_config()?;
+            init_config(self.full)?;
             writeln!(out, "Created {MANIFEST}")?;
             return Ok(true);
         }
@@ -164,6 +178,7 @@ struct Report {
     output: String,
     dirty: bool,
 }
+
 fn config_template() -> String {
     let Options {
         width,
@@ -171,12 +186,21 @@ fn config_template() -> String {
         max_pad,
         ..
     } = Options::default();
-    format!("[fmt]\nwidth = {width}\nindent = {indent}\nmax-pad = {max_pad}\nexclude = []\n")
+    format!(
+        "[fmt]\n# profile = \"wirelace\"\nwidth = {width}\nindent = {indent}\n# max-pad = {max_pad}\nexclude = []\n"
+    )
 }
 
-fn init_config() -> io::Result<()> {
+const FULL_CONFIG: &str = include_str!("full.toml");
+
+fn init_config(full: bool) -> io::Result<()> {
+    let template = if full {
+        FULL_CONFIG.to_owned()
+    } else {
+        config_template()
+    };
     File::create_new(MANIFEST)
-        .and_then(|mut file| file.write_all(config_template().as_bytes()))
+        .and_then(|mut file| file.write_all(template.as_bytes()))
         .map_err(|err| io::Error::new(err.kind(), format!("{MANIFEST}: {err}")))
 }
 
@@ -187,9 +211,9 @@ fn print_style(out: &mut impl Write) -> io::Result<()> {
     writeln!(
         out,
         "\n## Configuration\n\n\
-         `wirelace --init` creates this template in the current directory.\n\
+         `wirelace --init` creates a minimal template. Use `wirelace --init --full` for all options.\n\
          Explicit `// >` headings work without configuration.\n\n\
          ```toml\n{}```",
-        config_template()
+        FULL_CONFIG
     )
 }

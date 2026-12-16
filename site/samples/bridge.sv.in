@@ -1,0 +1,13 @@
+module bridge(
+ // > Clocks and resets
+ input logic clk_i,input logic rst_ni,
+ // > AXI
+   // > Write address
+   input logic [31:0] awaddr_i,input logic awvalid_i,output logic awready_o,
+   // > Write data
+   input logic [63:0] wdata_i,input logic [7:0] wstrb_i,
+   input logic wvalid_i,output logic wready_o,
+ // > APB
+ output logic [15:0] paddr_o,output logic penable_o,input logic pready_i
+);
+endmodule

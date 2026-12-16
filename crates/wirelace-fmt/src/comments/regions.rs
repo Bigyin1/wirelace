@@ -228,8 +228,10 @@ fn infer_headings(root: &SyntaxNode, source: &str) -> bool {
 }
 
 impl Comments {
-    pub(crate) fn may_have_regions(&self, source: &str) -> bool {
-        source.contains(ATTRIBUTE) || self.comments.iter().any(Comment::marked)
+    pub(crate) fn may_have_regions(&self, source: &str, mode: crate::InferRegions) -> bool {
+        mode == crate::InferRegions::Always
+            || source.contains(ATTRIBUTE)
+            || self.comments.iter().any(Comment::marked)
     }
 
     /// A retry uses the same comment placements. Only independent comments
@@ -247,8 +249,13 @@ impl Comments {
         root: &SyntaxNode,
         source: &str,
         verbatim: &[VerbatimRange],
+        options: &crate::Options,
     ) -> Regions {
-        let infer = infer_headings(root, source);
+        let infer = match options.infer_regions {
+            crate::InferRegions::Attribute => infer_headings(root, source),
+            crate::InferRegions::Always => true,
+            crate::InferRegions::Never => false,
+        };
         let mut scopes = FxHashMap::<_, Headings>::default();
         for comment in self.comments.iter().filter(|comment| comment.heading()) {
             let Place::Leading(item) = &comment.place else {
@@ -288,7 +295,7 @@ impl Comments {
             if !headings.marked && !indented {
                 continue;
             }
-            let entries = self.entries(&scope, owner.kind(), &verbatim);
+            let entries = self.entries(&scope, owner.kind(), &verbatim, options.instance_commas);
             let closer = next_branch(&scope);
             let mut marked = Vec::new();
             if headings.marked {
@@ -317,11 +324,15 @@ impl Comments {
         scope: &SyntaxNode,
         owner: SyntaxKind,
         verbatim: &VerbatimRanges,
+        commas: crate::InstanceCommas,
     ) -> Vec<Entry<'_>> {
         let comments = |range: Option<&Range<usize>>| {
             range.map_or(&[][..], |range| &self.comments[range.clone()])
         };
-        let leading_commas = owner == ARG_LIST && crate::rules::comma_first(scope);
+        // A comment can pin the first separator at the previous line end
+        // even in forced leading mode. Reserve the dot's extra space then too.
+        let leading_commas = owner == ARG_LIST
+            && (commas == crate::InstanceCommas::Leading || crate::rules::comma_first(scope));
         let mut prefix = None;
         scope
             .children_with_tokens()

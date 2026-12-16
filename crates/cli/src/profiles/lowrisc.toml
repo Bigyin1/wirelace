@@ -1,0 +1,7 @@
+instance-commas = "trailing"
+instance-alignment = "open"
+pad-empty-connections = false
+align-semicolons = false
+align-port-commas = false
+infer-regions = "never"
+single-statement = "compact"

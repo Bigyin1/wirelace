@@ -173,6 +173,7 @@ impl Writer<'_> {
         let rest = match names.split_last() {
             Some((semi, vars))
                 if aligned
+                    && self.options.align_semicolons
                     && decl.kind() == VAR_DECL
                     && semi.kind() == SEMICOLON
                     && vars

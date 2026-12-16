@@ -196,7 +196,11 @@ impl Writer<'_> {
         ] = children
             && is_connection(arg)
         {
-            docs.insert(2, Doc::concat([Doc::Cell(0), Doc::Space]));
+            let mark = match self.options.instance_alignment {
+                crate::InstanceAlignment::None => Doc::nil(),
+                _ => Doc::Cell(0),
+            };
+            docs.insert(2, Doc::concat([mark, Doc::Space]));
         }
         if !attributes.is_empty() {
             docs.insert(0, Doc::concat([self.spaced(attributes), Doc::Space]));
@@ -276,49 +280,117 @@ impl Writer<'_> {
         let (open, close) = (&entries[0], &entries[entries.len() - 1]);
         let open = Doc::concat([self.comments.leading(list), self.element(open)]);
         let close = Doc::concat([self.element(close), self.comments.trailing(list)]);
-        self.bracketed(callee, open, &entries[1..entries.len() - 1], close, true)
+        self.bracketed(callee, open, &entries[1..entries.len() - 1], close)
     }
 
     /// `before`, then `entries` between `open` and `close` with no space
-    /// inside them. Broken and `packed`, the entries go as many on a line as
-    /// fit under the first; if a line would still pass the width, or start
-    /// past half of it, they break after `open` instead, go a continuation
-    /// in, and `close` goes on a line of its own. Broken and not `packed`,
-    /// they always take that second form, one per line. Inside `[…]` nothing
-    /// breaks.
+    /// inside them. Pack as many entries per line as fit.
     pub(super) fn bracketed(
         &mut self,
         before: Doc,
         open: Doc,
         entries: &[SyntaxElement],
         close: Doc,
-        packed: bool,
     ) -> Doc {
-        // An entry and the comma after it, then the separator.
+        let parts = self.list_parts(entries, false, false);
+        bracketed_parts(before, open, parts, close, true)
+    }
+
+    /// Lists in braces have their own break policy. Only look at direct
+    /// separators when preserving rows, so nested lists choose independently.
+    pub(super) fn braced(&mut self, before: Doc, children: &[SyntaxElement]) -> Doc {
+        let [left, entries @ .., right] = children else {
+            unreachable!()
+        };
+        let pattern = left.kind() == APOSTROPHE_L_BRACE;
+        let layout = if self.tight {
+            crate::ListLayout::Compact
+        } else if pattern {
+            self.options.pattern_layout
+        } else {
+            self.options.concat_layout
+        };
+        let open = self.element(left);
+        let close = self.element(right);
+        let preserve = layout == crate::ListLayout::Preserve;
+        let parts = self.list_parts(
+            entries,
+            preserve,
+            pattern && self.options.align_pattern_commas,
+        );
+        if layout == crate::ListLayout::Compact || parts.is_empty() {
+            return bracketed_parts(before, open, parts, close, !pattern);
+        }
+        let start = usize::from(left.text_range().end());
+        let end = usize::from(right.text_range().start());
+        if !self.source[start..end].contains('\n') {
+            return bracketed_parts(before, open, parts, close, preserve && !pattern);
+        }
+        if !preserve {
+            // Force a containing call or group to break as well. Soft
+            // lines alone would disappear when its parent is printed flat.
+            let rows = Doc::indent(Doc::indent(Doc::concat([
+                Doc::ExprLine,
+                Doc::Concat(parts),
+            ])));
+            return Doc::concat([before, open, rows, Doc::ExprLine, close]);
+        }
+        let first = entries
+            .first()
+            .and_then(SyntaxElement::as_node)
+            .is_some_and(super::stmt::starts_on_new_line);
+        let last = right
+            .as_token()
+            .and_then(SyntaxToken::prev_token)
+            .is_some_and(|it| it.kind() == WHITESPACE && it.text().contains('\n'));
+        let inner = Doc::Fill(parts.into());
+        let inner = if first {
+            Doc::indent(Doc::indent(Doc::concat([Doc::ExprLine, inner])))
+        } else {
+            Doc::align(inner)
+        };
+        let line = if last { Doc::ExprLine } else { Doc::nil() };
+        Doc::concat([before, open, inner, line, close])
+    }
+
+    fn list_parts(&mut self, entries: &[SyntaxElement], preserve: bool, commas: bool) -> Vec<Doc> {
         let mut parts = Vec::new();
         for entry in entries {
             match entry {
                 NodeOrToken::Node(arg) => {
                     if !parts.is_empty() {
-                        parts.push(Doc::Line);
+                        parts.push(if preserve && super::stmt::starts_on_new_line(arg) {
+                            Doc::ExprLine
+                        } else {
+                            Doc::Line
+                        });
                     }
                     parts.push(self.node(arg));
                 }
                 NodeOrToken::Token(comma) => {
                     let arg = parts.pop().unwrap_or_else(Doc::nil);
-                    parts.push(Doc::concat([arg, self.token(comma)]));
+                    let comma = self.token(comma);
+                    parts.push(if commas {
+                        Doc::concat([arg, Doc::Mark(crate::align::Column::ValueComma), comma])
+                    } else {
+                        Doc::concat([arg, comma])
+                    });
                 }
             }
         }
-        if parts.is_empty() {
-            return Doc::concat([before, open, close]);
-        }
-        let entries = match packed {
-            true => aligned_or_indented(open, Doc::Fill(parts.into()), close),
-            false => indented(open, Doc::Concat(parts), close),
-        };
-        Doc::group(Doc::concat([before, entries]))
+        parts
     }
+}
+
+fn bracketed_parts(before: Doc, open: Doc, parts: Vec<Doc>, close: Doc, packed: bool) -> Doc {
+    if parts.is_empty() {
+        return Doc::concat([before, open, close]);
+    }
+    let entries = match packed {
+        true => aligned_or_indented(open, Doc::Fill(parts.into()), close),
+        false => indented(open, Doc::Concat(parts), close),
+    };
+    Doc::group(Doc::concat([before, entries]))
 }
 
 /// `inner` between `open` and `close`. Broken, its lines start under its

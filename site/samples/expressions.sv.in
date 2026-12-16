@@ -1,0 +1,8 @@
+module arbiter;
+assign busy_o = locked |
+pending_write_request |
+read_active;
+assign ready_o = enabled
+& !stalled
+& has_credit;
+endmodule

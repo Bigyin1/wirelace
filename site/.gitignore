@@ -1,0 +1,7 @@
+/.venv/
+/.cache/
+/build/
+/content/index.md
+/content/gallery.md
+/content/profiles.md
+/content/reference.md

@@ -1,0 +1,7 @@
+instance-commas = "trailing"
+instance-alignment = "none"
+pad-empty-connections = false
+max-pad = 0
+infer-regions = "never"
+single-statement = "compact"
+pattern-alignment = "none"

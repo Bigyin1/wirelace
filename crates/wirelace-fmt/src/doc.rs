@@ -120,6 +120,10 @@ impl Doc {
         Doc::Table(Box::new(doc), Padding::Normal, 1)
     }
 
+    pub(crate) fn expression_table(doc: Doc) -> Doc {
+        Doc::Table(Box::new(doc), Padding::Expression, 1)
+    }
+
     pub(crate) fn declaration_table(doc: Doc) -> Doc {
         Doc::Table(Box::new(doc), Padding::Declaration, 1)
     }
@@ -214,6 +218,8 @@ pub(crate) struct Layout {
     pub width: usize,
     pub indent: usize,
     pub max_pad: usize,
+    pub expression_pad: usize,
+    pub region_alignment: crate::RegionAlignment,
     /// What ends a line the printer breaks. A line break inside a token is
     /// the token's own, and written as it was.
     pub newline: &'static str,
@@ -242,8 +248,7 @@ pub(crate) fn print(doc: &Doc, layout: Layout) -> String {
         printer.cells,
         &printer.continuations,
         &printer.comments,
-        layout.width,
-        layout.max_pad,
+        layout,
     )
 }
 
@@ -708,6 +713,13 @@ impl Printer {
         }
     }
 
+    fn alignment_group(&self) -> Option<usize> {
+        match self.layout.region_alignment {
+            crate::RegionAlignment::Local => self.regions.last().copied(),
+            crate::RegionAlignment::Siblings => self.regions.iter().rev().nth(1).copied(),
+        }
+    }
+
     /// Notes where a cell of `table` ends: after the last text, and before
     /// any separation still pending. A cell at the start of a line is empty,
     /// and ends after the indentation once that is written.
@@ -736,7 +748,7 @@ impl Printer {
             index,
             block: self.block,
             region: self.regions.last().copied().unwrap_or_default(),
-            parent: self.regions.iter().rev().nth(1).copied(),
+            parent: self.alignment_group(),
             line: self.line,
             offset: self.out.len() - space,
             column: self.column - space,
@@ -826,7 +838,7 @@ impl Printer {
                         index,
                         block: self.block,
                         region: self.regions.last().copied().unwrap_or_default(),
-                        parent: self.regions.iter().rev().nth(1).copied(),
+                        parent: self.alignment_group(),
                         line: self.line,
                         offset: self.out.len(),
                         column: indent,
@@ -966,6 +978,8 @@ mod tests {
                 width,
                 indent: 2,
                 max_pad: 12,
+                expression_pad: 12,
+                region_alignment: crate::RegionAlignment::Siblings,
                 newline: "\n",
             },
         )

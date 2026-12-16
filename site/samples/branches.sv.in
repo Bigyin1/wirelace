@@ -1,0 +1,12 @@
+module control;
+always_comb begin
+if (clear)
+a=0;
+else if (load_data)
+long_reg=data;
+else
+a+=1;
+for (int i=0;i<4;i++)
+lanes[i]=data[i];
+end
+endmodule

@@ -1,0 +1,13 @@
+module top;
+fifo #(.W(32)
+,.DEPTH(16)) u_fifo(
+  // > Clock and reset
+  .clk_i(clk)
+  ,.rst_ni(rst_n)
+  // > Payload
+  ,.data_i(bus.data)
+  ,.valid_i(bus.valid)
+  ,.ready_o(ready)
+  ,.test_o()
+);
+endmodule

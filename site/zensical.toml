@@ -1,0 +1,49 @@
+[project]
+site_name = "WireLace"
+site_description = "A SystemVerilog formatter for RTL projects, with selectable profiles and checked examples."
+site_url = "https://bigyin1.github.io/wirelace/"
+repo_name = "Bigyin1/wirelace"
+repo_url = "https://github.com/Bigyin1/wirelace"
+docs_dir = "content"
+site_dir = "build"
+extra_css = ["assets/wirelace.css"]
+nav = [
+  { "Overview" = "index.md" },
+  { "Getting started" = "start.md" },
+  { "Profiles" = "profiles.md" },
+  { "Example gallery" = "gallery.md" },
+  { "Command and style reference" = "reference.md" },
+]
+
+[project.theme]
+language = "en"
+logo = "assets/wirelace.svg"
+favicon = "assets/wirelace.svg"
+features = ["content.code.copy", "content.tabs.link", "navigation.footer", "navigation.top", "search.highlight"]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Use dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Use light mode"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true

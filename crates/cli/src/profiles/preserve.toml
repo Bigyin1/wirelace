@@ -1,0 +1,6 @@
+infer-regions = "always"
+region-alignment = "local"
+instance-commas = "auto"
+single-statement = "preserve"
+concat-layout = "preserve"
+pattern-layout = "preserve"

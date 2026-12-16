@@ -30,25 +30,27 @@ pub(crate) fn write(
     root: &SyntaxNode,
     source: &str,
     find_boundaries: bool,
+    options: &crate::Options,
 ) -> (Doc, Vec<SyntaxNode>) {
     let comments = Comments::new(root, source);
-    let check = find_boundaries && comments.may_have_regions(source);
+    let check = find_boundaries && comments.may_have_regions(source, options.infer_regions);
     let regions = if check {
-        comments.regions(root, source, &[])
+        comments.regions(root, source, &[], options)
     } else {
         Regions::default()
     };
-    let (writer, doc) = write_with_comments(root, source, comments, &regions, check);
+    let (writer, doc) = write_with_comments(root, source, comments, &regions, check, options);
 
     // Verbatim runs can hide a heading or prevent a dedent. Only rebuild
     // the document if accounting for those runs changes a boundary.
     if let Some(ranges) = &writer.verbatim_ranges
         && !ranges.is_empty()
     {
-        let checked = writer.comments.regions(root, source, ranges);
+        let checked = writer.comments.regions(root, source, ranges, options);
         if checked != regions {
             drop(doc);
-            let (writer, doc) = write_with_comments(root, source, writer.comments, &checked, false);
+            let (writer, doc) =
+                write_with_comments(root, source, writer.comments, &checked, false, options);
             return (doc, writer.unformatted);
         }
     }
@@ -58,11 +60,13 @@ pub(crate) fn write(
 pub(crate) fn comment_regions(root: &SyntaxNode, source: &str) -> Regions {
     let comments = Comments::new(root, source);
     let empty = Regions::default();
-    let (writer, _) = write_with_comments(root, source, comments, &empty, true);
+    let options = crate::Options::default();
+    let (writer, _) = write_with_comments(root, source, comments, &empty, true, &options);
     writer.comments.regions(
         root,
         source,
         writer.verbatim_ranges.as_deref().unwrap_or_default(),
+        &options,
     )
 }
 
@@ -72,9 +76,11 @@ fn write_with_comments<'a>(
     mut comments: Comments,
     regions: &'a Regions,
     find_boundaries: bool,
+    options: &crate::Options,
 ) -> (Writer<'a>, Doc) {
     comments.prepare_layout(regions);
     let mut writer = Writer {
+        options: *options,
         source,
         comments,
         regions,
@@ -92,6 +98,7 @@ fn write_with_comments<'a>(
 }
 
 struct Writer<'a> {
+    options: crate::Options,
     source: &'a str,
     comments: Comments,
     regions: &'a Regions,

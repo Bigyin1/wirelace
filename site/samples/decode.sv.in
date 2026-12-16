@@ -1,0 +1,12 @@
+module decode;
+always_comb begin
+unique casez (opcode)
+4'b0???: a=0;
+4'b1000,4'b1001: counter=next;
+default: begin
+a=1;
+counter=0;
+end
+endcase
+end
+endmodule

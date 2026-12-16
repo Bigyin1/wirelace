@@ -33,9 +33,9 @@ no CI run, dispatch **CI** on the PR branch before review.
 
 Run **Build and release WireLace** manually to test a branch without publishing.
 The workflow builds seven wheels and native tarballs, plus the Python source
-distribution. Targets cover glibc and musl Linux on x86-64 and ARM64, CentOS 7
-x86-64, macOS ARM64 and Windows x64. The CentOS check runs both the standalone
-executable and the wheel with Python 3.10 on glibc 2.17.
+distribution. Targets cover glibc and musl Linux on x86-64 and ARM64,
+macOS ARM64 and Windows x64. On x86-64 Linux, CI checks both the standalone
+executable and the Python 3.10 wheel on glibc 2.17.
 
 ## Publishing a release
 

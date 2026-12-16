@@ -1,0 +1,10 @@
+module counters;
+  // Queue pointers
+    logic [3:0] head_q;
+    logic [3:0] tail_q;
+    always_ff @(posedge clk_i) begin
+      if (advance_i) head_q<=head_q+1;
+    end
+  // Status
+    assign empty_o=head_q==tail_q;
+endmodule

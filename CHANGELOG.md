@@ -13,5 +13,5 @@ to group related signals and fold nested sections in long RTL files.
 - Run `wirelace --init` to create `wirelace.toml` and `wirelace --style` for the formatting rules.
 
 Download the native archive for your platform and verify it against
-`SHA256SUMS`. Linux builds include a separate CentOS 7 x86-64 archive.
+`SHA256SUMS`.
 For Python 3.10 or later, install with `python -m pip install wirelace==0.1.0`.

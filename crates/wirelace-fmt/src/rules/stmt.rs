@@ -88,7 +88,7 @@ impl Writer<'_> {
     /// `} else` share a line unless the `end` has a label; an `else` after
     /// any other statement starts a line.
     pub(super) fn if_stmt(&mut self, stmt: &SyntaxNode, groups: Option<&mut IfTables>) -> Doc {
-        let mut local = IfTables::default();
+        let mut local = IfTables::new(self.options.single_statement);
         let doc = self.if_clause(stmt, groups.unwrap_or(&mut local), None);
         Doc::table_groups(doc, local.count)
     }
@@ -154,23 +154,45 @@ impl Writer<'_> {
     }
 
     fn if_arm(&mut self, header: Doc, body: &SyntaxNode, arm: IfArm) -> Doc {
-        match arm {
-            IfArm::Inline(group) => {
-                let row = Doc::concat([header, Doc::Mark(Column::IfHeader), self.body(body)]);
-                table_rows(Doc::InlineRow(Box::new(row)), Some(group))
-            }
-            IfArm::Body(group) => {
-                Doc::concat([table_rows(header, None), self.if_body(body, group)])
-            }
+        let group = match arm {
+            IfArm::Inline(group) => return self.inline_arm(header, body, group, true),
+            IfArm::Body(group) => group,
+        };
+        // A comment or the width can still force this assignment below
+        // its header. Keep it out of the inline column then.
+        if let Some(group) = group
+            && self.options.single_statement == crate::SingleStatement::Compact
+            && body.kind() == EXPR_STMT
+        {
+            return self.inline_arm(header, body, group, false);
         }
+        let body = self.if_body(body, group);
+        Doc::concat([table_rows(header, None), body])
     }
 
-    /// Branches and loops keep a line break before a single statement.
-    fn control_body(&mut self, body: &SyntaxNode) -> Doc {
-        if matches!(body.kind(), BLOCK | CONSTRAINT_BLOCK) || !starts_on_new_line(body) {
-            self.body(body)
+    fn inline_arm(&mut self, header: Doc, body: &SyntaxNode, group: usize, align: bool) -> Doc {
+        let header = if align {
+            Doc::concat([header, Doc::Mark(Column::IfHeader)])
         } else {
+            table_rows(header, None)
+        };
+        let row = Doc::concat([header, self.control_body(body)]);
+        table_rows(Doc::InlineRow(Box::new(row)), Some(group))
+    }
+
+    /// Only the gap before the statement changes. Keep compound bodies intact.
+    fn control_body(&mut self, body: &SyntaxNode) -> Doc {
+        let style = self.options.single_statement;
+        if matches!(body.kind(), BLOCK | CONSTRAINT_BLOCK)
+            || (style != crate::SingleStatement::Preserve && is_empty_stmt(body))
+        {
+            self.body(body)
+        } else if expanded(body, style) {
             Doc::indent(Doc::concat([Doc::HardLine, self.node(body)]))
+        } else if style == crate::SingleStatement::Compact && !self.comments.breaks_before(body) {
+            Doc::group(Doc::indent(Doc::concat([Doc::Line, self.node(body)])))
+        } else {
+            self.body(body)
         }
     }
 
@@ -459,11 +481,17 @@ impl Writer<'_> {
         if !plain {
             return self.verbatim(item);
         }
-        Doc::concat([
-            self.spaced(values),
-            colon.map_or_else(Doc::nil, |colon| self.token(colon)),
-            self.body(body),
-        ])
+        let label = self.spaced(values);
+        let style = self.options.case_alignment;
+        let colon = colon.map_or_else(Doc::nil, |colon| self.token(colon));
+        let body = self.body(body);
+        let mark = Doc::Mark(Column::CaseLabel);
+        let row = match style {
+            crate::CaseAlignment::None => return Doc::concat([label, colon, body]),
+            crate::CaseAlignment::Body => Doc::concat([label, colon, mark, body]),
+            crate::CaseAlignment::Colon => Doc::concat([label, mark, colon, body]),
+        };
+        Doc::InlineRow(Box::new(row))
     }
 
     /// `for`, `foreach`, `while`, `repeat` or `forever`, its header if it has
@@ -715,4 +743,12 @@ fn join_assignment_tables(doc: Doc) -> Doc {
 /// A conditional run supplies a group for the arm or leaves it outside that table.
 fn table_rows(doc: Doc, group: Option<usize>) -> Doc {
     Doc::TableRows(Box::new(doc), group)
+}
+
+pub(super) fn expanded(body: &SyntaxNode, style: crate::SingleStatement) -> bool {
+    match style {
+        crate::SingleStatement::Preserve => starts_on_new_line(body),
+        crate::SingleStatement::Expand => true,
+        crate::SingleStatement::Compact => false,
+    }
 }

@@ -16,6 +16,7 @@ workspace = true
 
 [dependencies]
 rowan.workspace = true
+serde.workspace = true
 rustc-hash.workspace = true
 wirelace-parse.workspace = true
 wirelace-preproc.workspace = true
