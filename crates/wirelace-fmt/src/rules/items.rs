@@ -438,7 +438,7 @@ pub(crate) fn macro_declarator(node: &SyntaxNode) -> bool {
 enum Run {
     /// Declarations of one kind, or `assign`s, in columns.
     Of(SyntaxKind),
-    /// Assignment statements lined up on the start of the operator.
+    /// Assignment statements lined up on the final `=` of the operator.
     Assign,
     /// Items of a line or so each, with a column for comments alone.
     Lines,

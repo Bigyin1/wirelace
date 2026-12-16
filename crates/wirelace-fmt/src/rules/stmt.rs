@@ -670,7 +670,7 @@ impl Writer<'_> {
             docs.push(match element {
                 NodeOrToken::Node(node) if node.kind() == ASSIGNMENT && !aligned => {
                     aligned = true;
-                    self.with_comments(node, |this, it| this.assignment(it, Some(0)))
+                    self.with_comments(node, |this, it| this.assignment(it, true))
                 }
                 _ => self.element(element),
             });
@@ -679,9 +679,9 @@ impl Writer<'_> {
         Doc::concat(docs)
     }
 
-    /// A target, an operator, an optional delay and a value, the target
-    /// ending the cell `op` of its table, if it is given one.
-    pub(super) fn assignment(&mut self, assignment: &SyntaxNode, op: Option<usize>) -> Doc {
+    /// A target, an operator, an optional delay and a value. When aligned,
+    /// the operator's final `=` shares a column with the other assignments.
+    pub(super) fn assignment(&mut self, assignment: &SyntaxNode, align: bool) -> Doc {
         let children = significant_children(assignment);
         let plain = match &children[..] {
             [
@@ -701,9 +701,16 @@ impl Writer<'_> {
             return self.verbatim(assignment);
         }
         let (target, rest) = children.split_at(1);
+        let mark = if align {
+            let operator = rest[0].as_token().expect("an assignment operator");
+            // Assignment operators are ASCII and have at most three characters before '='.
+            Doc::Assignment((operator.text().len() - 1) as u8)
+        } else {
+            Doc::nil()
+        };
         Doc::concat([
             self.spaced(target),
-            op.map_or_else(Doc::nil, Doc::Cell),
+            mark,
             separation(target.first(), &rest[0]),
             self.spaced(rest),
         ])

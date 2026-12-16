@@ -83,6 +83,8 @@ pub(crate) struct Cell {
     pub offset: usize,
     /// The column of text it ends at.
     pub column: usize,
+    /// Operator columns between the padding position and the aligned `=`.
+    pub prefix: u8,
     /// Whether it holds nothing, at the start of its line. What follows it
     /// starts there, with no space after the cell as a cell with something
     /// in it has, so it lines up as if it ended a column further left.
@@ -435,7 +437,11 @@ fn targets(rows: &[&[Cell]], text: &Text, packed: bool) -> Vec<Vec<usize>> {
                     Column::ClosingParen if row[0].index != Column::At(0) => return None,
                     _ => row[at].column,
                 };
-                Some((row_at, at, end + space + shift))
+                Some((
+                    row_at,
+                    at,
+                    end + space + usize::from(row[at].prefix) + shift,
+                ))
             })
             .collect();
         let limit = padding
