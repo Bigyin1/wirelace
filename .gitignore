@@ -1,5 +1,6 @@
 /target
 /dist
 /corpus
+/corpus-rtl
 /.venv
 .DS_Store
