@@ -1,6 +1,8 @@
 use wirelace_fmt::*;
 use wirelace_parse::SyntaxTree;
 
+mod controls;
+
 fn formatted(source: &str, options: Options) -> String {
     let run = |text| {
         let tree = SyntaxTree::parse("options.sv", text);

@@ -74,8 +74,8 @@ endmodule
 ```
 
 Use `// > Heading` to group related declarations. To recognize groups under
-ordinary comments by indentation, place `(* wirelace_regions *)` before the
-first module. Use `(* wirelace_skip *)` to preserve hand-formatted items.
+ordinary comments by indentation, place `// wirelace: regions` on its own line before the
+first module. Put `// wirelace: skip` directly above an item to preserve its layout.
 
 Run `wirelace --init --full` for a commented configuration with all options.
 The short `wirelace --init` template keeps the same defaults. Both commands

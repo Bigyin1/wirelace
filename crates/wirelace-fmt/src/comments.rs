@@ -27,7 +27,7 @@ use std::cell::Cell;
 use std::ops::Range;
 
 use rowan::TextRange;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use wirelace_preproc::DirectiveType;
 use wirelace_syntax::{SyntaxKind::*, SyntaxNode, SyntaxToken, significant_child_tokens};
 
@@ -42,6 +42,7 @@ pub(crate) use regions::{Regions, VerbatimRange};
 pub(crate) struct Comments {
     comments: Vec<Comment>,
     leading: FxHashMap<SyntaxNode, Range<usize>>,
+    skips: FxHashSet<SyntaxNode>,
     trailing: FxHashMap<SyntaxNode, Range<usize>>,
     after: FxHashMap<SyntaxToken, Range<usize>>,
     /// Before the first token, where no node starts: a file of comments alone.
@@ -115,6 +116,7 @@ impl Comments {
 
     fn index(comments: Vec<Comment>) -> Comments {
         let mut leading = FxHashMap::default();
+        let mut skips = FxHashSet::default();
         let mut trailing = FxHashMap::default();
         let mut after = FxHashMap::default();
         let mut head = 0..0;
@@ -137,13 +139,32 @@ impl Comments {
             }
         }
 
+        for (node, range) in &leading {
+            let last = &comments[range.end - 1];
+            if last.lines_after == 1 && last.command() == Some("skip") {
+                skips.insert(node.clone());
+            }
+        }
         Comments {
             comments,
+            skips,
             leading,
             trailing,
             after,
             head,
         }
+    }
+
+    pub(crate) fn skip_comment(&self, node: &SyntaxNode) -> bool {
+        self.skips.contains(node)
+    }
+
+    pub(crate) fn opens_region(&self, node: &SyntaxNode) -> bool {
+        self.leading.get(node).is_some_and(|range| {
+            self.comments[range.clone()]
+                .iter()
+                .any(|c| c.region.end.is_some())
+        })
     }
 
     /// The comments written before `node`, each on the line it was on.
@@ -225,6 +246,22 @@ impl Comments {
 }
 
 impl Comment {
+    // Only standalone, exact commands are significant. The first comment
+    // of a file has no preceding newline.
+    fn command(&self) -> Option<&str> {
+        if self.token.kind() != LINE_COMMENT || !matches!(self.place, Place::Leading(_)) {
+            return None;
+        }
+        let name = self
+            .token
+            .text()
+            .strip_prefix("//")?
+            .trim()
+            .strip_prefix("wirelace:")?
+            .trim();
+        matches!(name, "regions" | "skip").then_some(name)
+    }
+
     fn take(&self, written: Written) {
         let previous = self.written.replace(Some(written));
         debug_assert!(previous.is_none(), "comment {:?} written twice", self.token);

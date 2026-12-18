@@ -66,7 +66,7 @@ definitions or the modules it instantiates.
 
 Before writing, WireLace checks that formatting preserves the preprocessor
 tokens. If the check fails, it leaves that file alone. Use
-`(* wirelace_skip *)` to keep a [hand-aligned table](examples/source.md#hand-aligned-tables)
+`// wirelace: skip` to keep a [hand-aligned table](examples/source.md#hand-aligned-tables)
 as you wrote it.
 
 The [formatting rules](style.md) follow the main branch. Run `wirelace --style`

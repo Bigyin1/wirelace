@@ -23,10 +23,11 @@ which PULP follows too.
   kind also ends a marked region, with parameters and types counting as
   one kind. A branch boundary, the end of the enclosing construct or a
   blank line before an item without a heading also ends the region.
-- **To infer regions from indentation**, put `(* wirelace_regions *)`
-  on the first module or on a package or interface that opens the file.
-  The attribute applies to the whole file, including later modules.
-  The formatter never inserts it. By default, without it only `// >` starts a region.
+- **To infer regions from indentation**, put `// wirelace: regions` on
+  its own line before the first module, interface or package. It applies
+  to the whole file, including later modules. The original attribute
+  `(* wirelace_regions *)` on the first unit or first module still works.
+  By default, without either marker only `// >` starts a region.
   With it, a standalone `//` preserves an existing fold when the next nonblank
   sibling is already deeper. A body fold can contain declarations,
   standalone macro calls with or without a trailing `;`, continuous
@@ -49,7 +50,25 @@ which PULP follows too.
   Sibling groups share columns across blank lines. Nested groups have
   their own columns, so an AXI channel never pushes an APB channel to
   the right when the buses have separate parent headings.
-- **Branching directives sit at column 0**, nested or not: `` `ifdef ``,
+- **A heading can group a complete conditional** in a module, interface
+  or package body. Indent the opening directive under an ordinary heading
+  with inference enabled, or use `// >` to request the group explicitly.
+  The directives sit one level below the heading. Each branch adds one
+  more level for its contents.
+
+  ```systemverilog
+  // wirelace: regions
+  module bridge;
+    // Storage
+      `ifdef USE_RAM
+        ram u_ram ();
+      `else
+        logic [31:0] data_q;
+      `endif
+  endmodule
+  ```
+
+- **Other branching directives sit at column 0**, nested or not: `` `ifdef ``,
   `` `ifndef ``, `` `elsif ``, `` `else ``, `` `endif ``. A branch's contents
   are indented as if the directives were absent. The next entry after a
   conditional starts a new line. A leading comma in an instance stays
@@ -181,7 +200,7 @@ which PULP follows too.
 - **Variable and net declarations keep line breaks after commas.**
   Additional names wrap under the first name when the row exceeds `width`.
   Continuation lines take no extra padding before `;` or trailing comments.
-  Put `(* wirelace_skip *)` before the declaration to keep a hand-aligned
+  Put `// wirelace: skip` on its own line before the declaration to keep a hand-aligned
   table of names intact.
 - **Every broken list is a table**, whether or not a directive stands in it:
   a module's, interface's or program's ports and parameters, a function's,
@@ -223,12 +242,11 @@ which PULP follows too.
 - **Bins line up on their `=`**, as 1503 pairs of consecutive bins in the
   corpus do to 1183. A cover point's label goes against its `:`, 2657 to
   875, and a covergroup's arguments against its name, as a function's do.
-- **`(* wirelace_skip *)` keeps the item it stands on as written**, moved
-  as a verbatim run is: an item, a statement, a member. An attribute rather
-  than a comment, as lint's waivers are: it belongs to its node, so no
-  layout can part them. A macro call or a directive takes no attribute, so
-  it cannot be kept. To preserve a hand-aligned expression, put the
-  attribute on its own line before the entire `if` or assignment.
+- **`// wirelace: skip` preserves the next item.** Put it on a separate
+  line directly above a declaration, statement or member. It preserves
+  the internal layout and lets the item move with the surrounding block.
+  For a hand-aligned expression, put it above the entire `if` or assignment.
+  The original `(* wirelace_skip *)` attribute remains supported.
   The formatter does not infer tables from spaces in expressions.
 - **A file with an encrypted envelope is written as it is.** Ciphertext has
   no layout to improve, and a line of it moved may no longer decrypt.
@@ -494,9 +512,10 @@ align-parameter-commas = false
   a comma. Only commas at the ends of rows are padded, with at least one
   space when the limits permit. A struct type's members end in semicolons.
   Use the pattern settings for struct **values** written as `'{…}`.
-- `regions.infer = "attribute"` follows `(* wirelace_regions *)`. Use
+- `regions.infer = "attribute"` follows `// wirelace: regions` or the
+  original attribute. Use
   `"always"` to recognize existing indentation under ordinary comments
-  in every file or `"never"` to ignore it even with the attribute.
+  in every file or `"never"` to ignore it even with a file marker.
   Explicit `// >` headings work in all three modes.
 - `regions.alignment = "siblings"` shares columns across headings at the
   same level under the same parent. `"local"` measures each group separately.
