@@ -755,7 +755,10 @@ fn region_kind(
         | (PORT_LIST, PORT)
         | (PARAM_PORT_LIST, PARAM_DECL)
         | (MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL, VAR_DECL | PARAM_DECL | TYPEDEF)
-        | (MODULE_DECL | INTERFACE_DECL, CONTINUOUS_ASSIGN | PROCEDURAL_BLOCK | MACRO_CALL) => {
+        | (
+            MODULE_DECL | INTERFACE_DECL,
+            CONTINUOUS_ASSIGN | PROCEDURAL_BLOCK | INSTANTIATION | MACRO_CALL,
+        ) => {
             let token = item
                 .children_with_tokens()
                 .find(|it| !it.kind().is_trivia() && it.kind() != ATTRIBUTES)
