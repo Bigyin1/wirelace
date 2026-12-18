@@ -1,0 +1,20 @@
+// wirelace: regions
+module rx_queue;
+  // Payload storage
+    `ifdef USE_SRAM
+      payload_ram u_ram (
+        .clk_i(clk_i),
+        .write_i(push),
+        .data_i(payload_i),
+        .data_o(payload_o)
+      );
+    `else
+      logic [31:0] data_q;
+      always_ff @(posedge clk_i) begin
+        if (push) data_q<=payload_i;
+      end
+      assign payload_o=data_q;
+    `endif
+  // Status
+    assign ready_o=empty_q||pop;
+endmodule

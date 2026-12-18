@@ -8,8 +8,8 @@ use super::{Writer, significant_children};
 use crate::doc::Doc;
 
 impl Writer<'_> {
-    /// A conditional region: each directive on a line of its own at the
-    /// margin, and each branch's items where they would be without them.
+    /// Keep directives at the margin unless a section groups the conditional.
+    /// Nested conditionals follow the layout of their enclosing branch.
     pub(super) fn conditional_region(&mut self, region: &SyntaxNode) -> Doc {
         let children = significant_children(region);
         let last = children.len().saturating_sub(1);
@@ -21,6 +21,8 @@ impl Writer<'_> {
             return self.verbatim(region);
         }
 
+        let outer = self.nested_directives;
+        self.nested_directives |= self.comments.opens_region(region);
         let mut docs = Vec::new();
         for child in &children {
             match child {
@@ -28,16 +30,22 @@ impl Writer<'_> {
                     let children = significant_children(branch);
                     let items = children.iter().position(is_entry);
                     let (directive, items) = children.split_at(items.unwrap_or(children.len()));
-                    docs.extend([
-                        self.comments.leading(branch),
-                        self.directive(directive),
+                    docs.push(self.comments.leading(branch));
+                    docs.push(self.directive(directive));
+                    let body = Doc::concat([
                         self.items(items, &Doc::HardLine),
                         self.comments.trailing(branch),
                     ]);
+                    docs.push(if self.nested_directives {
+                        Doc::indent(body)
+                    } else {
+                        body
+                    });
                 }
                 NodeOrToken::Token(_) => docs.push(self.directive(std::slice::from_ref(child))),
             }
         }
+        self.nested_directives = outer;
         return Doc::concat(docs);
 
         /// A directive and its condition, then the branch's items, or the
@@ -58,7 +66,7 @@ impl Writer<'_> {
         }
     }
 
-    /// The tokens of a directive on a line of their own at the margin.
+    /// The tokens of a directive on a line of their own.
     fn directive(&mut self, tokens: &[SyntaxElement]) -> Doc {
         let mut docs = vec![Doc::HardLine];
         if let Some(NodeOrToken::Token(first)) = tokens.first() {
@@ -73,7 +81,12 @@ impl Writer<'_> {
             }
             docs.push(self.element(token));
         }
-        Doc::margin(Doc::concat(docs))
+        let doc = Doc::concat(docs);
+        if self.nested_directives {
+            doc
+        } else {
+            Doc::margin(doc)
+        }
     }
 }
 

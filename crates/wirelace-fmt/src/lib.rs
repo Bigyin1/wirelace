@@ -35,7 +35,7 @@
 //! limit of 12 spaces. Signal and ANSI port declarations allow twice that
 //! limit. In comment regions, the name column reserves room for packed
 //! dimensions separately. A `// >` heading adds one indentation level.
-//! The file attribute `(* wirelace_regions *)` also enables headings
+//! A `// wirelace: regions` comment before the first design unit enables headings
 //! inferred from indentation under ordinary comments. The rules are in
 //! [`docs/formatter.md`](https://github.com/Bigyin1/wirelace/blob/main/docs/formatter.md).
 //!
@@ -64,17 +64,17 @@
 //! assert_eq!(left.text().to_string().trim(), "nettype   real wire_t with resolver;");
 //! ```
 //!
-//! So is an item, statement or member carrying the attribute
-//! `(* wirelace_skip *)`, such as a table aligned by hand. That is asked
-//! for, so [`unformatted`] leaves it out.
+//! Put `// wirelace: skip` directly above an item, statement or member
+//! to keep its internal layout. [`unformatted`] omits intentional skips.
+//! The attributes `(* wirelace_regions *)` and `(* wirelace_skip *)` also work.
 //!
 //! ```
 //! # use wirelace_fmt::{Options, format, unformatted};
 //! # use wirelace_parse::SyntaxTree;
-//! let source = "module top;\n(* wirelace_skip *)\nlogic   [7:0]   q;\nendmodule\n";
+//! let source = "module top;\n// wirelace: skip\nlogic   [7:0]   q;\nendmodule\n";
 //! let tree = SyntaxTree::parse("top.sv", source.to_string());
 //!
-//! assert_eq!(format(&tree, &Options::default()).unwrap(), "module top;\n  (* wirelace_skip *)\n  logic   [7:0]   q;\nendmodule\n");
+//! assert_eq!(format(&tree, &Options::default()).unwrap(), "module top;\n  // wirelace: skip\n  logic   [7:0]   q;\nendmodule\n");
 //! assert!(unformatted(&tree).is_empty());
 //! ```
 //!

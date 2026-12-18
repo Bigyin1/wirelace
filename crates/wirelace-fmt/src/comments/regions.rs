@@ -8,6 +8,7 @@ use std::{cell::OnceCell, ops::Range};
 use rustc_hash::FxHashMap;
 use wirelace_syntax::{
     SyntaxElement, SyntaxKind, SyntaxKind::*, SyntaxNode, SyntaxToken, first_significant,
+    last_significant, significant_child_tokens,
 };
 
 use super::{Comment, Comments, Place, Written, offset};
@@ -145,6 +146,7 @@ impl Comment {
         self.standalone()
             && self.token.kind() == LINE_COMMENT
             && !self.token.text()[2..].trim().is_empty()
+            && self.command().is_none()
     }
 
     fn marked(&self) -> bool {
@@ -182,7 +184,8 @@ struct IndentedHeading {
     limit: usize,
 }
 
-enum Boundary {
+enum Boundary<'a> {
+    Nested(&'a Line, usize),
     Connection,
     Sibling,
     Delimiter,
@@ -202,6 +205,7 @@ struct Entry<'a> {
     reserved: bool,
     kind: SyntaxKind,
     region_kind: Option<SyntaxKind>,
+    nested: Option<(Line, usize)>,
     leading: &'a [Comment],
     trailing: &'a [Comment],
 }
@@ -209,9 +213,9 @@ struct Entry<'a> {
 const ATTRIBUTE: &str = "wirelace_regions";
 
 /// A file may start with a package or interface before its first module.
-/// Only an attribute on the first unit or the first module can opt in.
-fn infer_headings(root: &SyntaxNode, source: &str) -> bool {
-    if !source.contains(ATTRIBUTE) {
+/// Only the file header or a legacy attribute on the first unit or module opts in.
+fn infer_headings(root: &SyntaxNode, source: &str, comments: &[Comment]) -> bool {
+    if !source.contains(ATTRIBUTE) && !source.contains("wirelace:") {
         return false;
     }
     let mut units = root
@@ -220,6 +224,14 @@ fn infer_headings(root: &SyntaxNode, source: &str) -> bool {
     let Some(first) = units.next() else {
         return false;
     };
+    if let Some(token) = first_significant(&first)
+        && comments
+            .iter()
+            .take_while(|c| c.token.text_range().start() < token.text_range().start())
+            .any(|c| c.command() == Some("regions"))
+    {
+        return true;
+    }
     crate::rules::has_attribute(&first, ATTRIBUTE)
         || (first.kind() != MODULE_DECL
             && units
@@ -231,6 +243,7 @@ impl Comments {
     pub(crate) fn may_have_regions(&self, source: &str, mode: crate::InferRegions) -> bool {
         mode == crate::InferRegions::Always
             || source.contains(ATTRIBUTE)
+            || source.contains("wirelace:")
             || self.comments.iter().any(Comment::marked)
     }
 
@@ -252,7 +265,7 @@ impl Comments {
         options: &crate::Options,
     ) -> Regions {
         let infer = match options.infer_regions {
-            crate::InferRegions::Attribute => infer_headings(root, source),
+            crate::InferRegions::Attribute => infer_headings(root, source, &self.comments),
             crate::InferRegions::Always => true,
             crate::InferRegions::Never => false,
         };
@@ -295,7 +308,13 @@ impl Comments {
             if !headings.marked && !indented {
                 continue;
             }
-            let entries = self.entries(&scope, owner.kind(), &verbatim, options.instance_commas);
+            let entries = self.entries(
+                &scope,
+                owner.kind(),
+                &verbatim,
+                options.instance_commas,
+                source,
+            );
             let closer = next_branch(&scope);
             let mut marked = Vec::new();
             if headings.marked {
@@ -325,6 +344,7 @@ impl Comments {
         owner: SyntaxKind,
         verbatim: &VerbatimRanges,
         commas: crate::InstanceCommas,
+        source: &str,
     ) -> Vec<Entry<'_>> {
         let comments = |range: Option<&Range<usize>>| {
             range.map_or(&[][..], |range| &self.comments[range.clone()])
@@ -354,12 +374,31 @@ impl Comments {
                     Some(item) => self.trailing.get(item),
                     None => self.after.get(&token),
                 };
+                let leading = comments(leading);
+                let region_kind = item
+                    .filter(|node| !self.skip_comment(node))
+                    .and_then(|node| {
+                        // Only a heading immediately above a complete body conditional
+                        // can move its directives off the margin.
+                        if node.kind() == CONDITIONAL_REGION
+                            && matches!(owner, MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL)
+                            && leading.iter().any(Comment::heading)
+                            && significant_child_tokens(node).any(|t| t.text() == "`endif")
+                        {
+                            Some(CONDITIONAL_REGION)
+                        } else {
+                            region_kind(owner, node, verbatim)
+                        }
+                    });
+                let nested =
+                    item.and_then(|node| nested_item(region_kind?, node, &token, leading, source));
                 Some(Entry {
                     token,
                     reserved,
                     kind: element.kind(),
-                    region_kind: item.and_then(|item| region_kind(owner, item, verbatim)),
-                    leading: comments(leading),
+                    region_kind,
+                    nested,
+                    leading,
                     trailing: comments(trailing),
                 })
             })
@@ -379,7 +418,9 @@ impl Comments {
         let mut first_heading: Option<usize> = None;
         for entry in entries.iter().rev() {
             let at = offset(&entry.token).start;
-            let boundary = if entry.kind == ARG {
+            let boundary = if let Some((start, end)) = &entry.nested {
+                Boundary::Nested(start, *end)
+            } else if entry.kind == ARG {
                 Boundary::Connection
             } else if entry.kind.is_node() {
                 Boundary::Sibling
@@ -422,9 +463,22 @@ impl Comments {
         let first = marked.first().map_or(first, |span| span.start.min(first));
         let last = *boundaries.keys().max().unwrap();
         let lines = lines();
+        // Only the opening line of a nested item bounds a group of siblings.
+        // Its own scope handles internal headings and directives at the margin.
+        let mut skip_until = 0;
         let mut lines = lines[lines.partition_point(|line| line.at < first)
             ..lines.partition_point(|line| line.at <= last)]
             .iter()
+            .filter_map(|line| {
+                if line.at < skip_until {
+                    return None;
+                }
+                if let Some(Boundary::Nested(start, end)) = boundaries.get(&line.at) {
+                    skip_until = *end;
+                    return Some(*start);
+                }
+                Some(line)
+            })
             .peekable();
         let mut marked = marked.iter().peekable();
         let mut sections: Vec<(usize, usize)> = Vec::new();
@@ -463,7 +517,12 @@ impl Comments {
                     > line.indent + usize::from(heading.reserved && next.at == heading.first_item)
                 && matches!(
                     boundaries.get(&next.at),
-                    Some(Boundary::Heading(_) | Boundary::Sibling | Boundary::Connection)
+                    Some(
+                        Boundary::Heading(_)
+                            | Boundary::Sibling
+                            | Boundary::Connection
+                            | Boundary::Nested(..)
+                    )
                 )
             {
                 open.push((line, heading));
@@ -518,7 +577,9 @@ impl Comments {
             // A type and the parameters defining or using it share a section.
             let kind = match entry.region_kind {
                 Some(TYPEDEF | PARAM_DECL) => Some(PARAM_DECL),
-                Some(kind @ (PORT | PORT_DECL | VAR_DECL | STRUCT_MEMBER | ARG)) => Some(kind),
+                Some(
+                    kind @ (PORT | PORT_DECL | VAR_DECL | STRUCT_MEMBER | ARG | CONDITIONAL_REGION),
+                ) => Some(kind),
                 _ => None,
             };
             // A blank before a heading is allowed. A blank after the last
@@ -618,6 +679,25 @@ fn section_owner(scope: &SyntaxNode) -> Option<SyntaxNode> {
         .find(|node| !matches!(node.kind(), CONDITIONAL_BRANCH | CONDITIONAL_REGION))?;
     match owner.kind() {
         MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL | STRUCT_TYPE | UNION_TYPE => Some(owner),
+        // The parser shares blocks and control flow with procedural code.
+        // Only generate items have an uninterrupted path to a design body.
+        GENERATE_REGION | BLOCK => owner
+            .ancestors()
+            .find(|node| {
+                !matches!(
+                    node.kind(),
+                    GENERATE_REGION
+                        | BLOCK
+                        | LABELED_STMT
+                        | FOR_STMT
+                        | IF_STMT
+                        | CASE_STMT
+                        | CASE_ITEM
+                        | CONDITIONAL_REGION
+                        | CONDITIONAL_BRANCH
+                )
+            })
+            .filter(|node| matches!(node.kind(), MODULE_DECL | INTERFACE_DECL)),
         ARG_LIST
             if owner
                 .parent()
@@ -642,6 +722,40 @@ fn blank_before(token: &SyntaxToken) -> bool {
 
 fn blank_line(space: SyntaxToken) -> bool {
     space.kind() == WHITESPACE && space.text().matches('\n').count() > 1
+}
+
+/// Internal outdents belong to the nested scope. Only a conditional with
+/// a heading of its own can keep its source indent instead of the margin.
+fn nested_item(
+    kind: SyntaxKind,
+    item: &SyntaxNode,
+    token: &SyntaxToken,
+    leading: &[Comment],
+    source: &str,
+) -> Option<(Line, usize)> {
+    if !matches!(
+        kind,
+        CONDITIONAL_REGION
+            | GENERATE_REGION
+            | FOR_STMT
+            | IF_STMT
+            | CASE_STMT
+            | BLOCK
+            | INSTANTIATION
+    ) {
+        return None;
+    }
+    let at = offset(token).start;
+    let start = source[..at].trim_end_matches([' ', '\t']).len();
+    let mut indent = columns(&source[start..at]) as usize;
+    if kind == CONDITIONAL_REGION
+        && !leading.iter().any(|c| {
+            c.heading() && (c.marked() || c.indent(source).is_some_and(|depth| depth < indent))
+        })
+    {
+        indent = 0;
+    }
+    Some((Line { at, indent }, offset(&last_significant(item)?).end))
 }
 
 /// A row that can move relative to an indentation-based heading.
@@ -685,7 +799,11 @@ fn region_kind(
         | (PORT_LIST, PORT)
         | (PARAM_PORT_LIST, PARAM_DECL)
         | (MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL, VAR_DECL | PARAM_DECL | TYPEDEF)
-        | (MODULE_DECL | INTERFACE_DECL, CONTINUOUS_ASSIGN | PROCEDURAL_BLOCK | MACRO_CALL) => {
+        | (
+            MODULE_DECL | INTERFACE_DECL,
+            CONTINUOUS_ASSIGN | PROCEDURAL_BLOCK | INSTANTIATION | MACRO_CALL | GENERATE_REGION
+            | FOR_STMT | IF_STMT | CASE_STMT | BLOCK,
+        ) => {
             let token = item
                 .children_with_tokens()
                 .find(|it| !it.kind().is_trivia() && it.kind() != ATTRIBUTES)
@@ -739,7 +857,8 @@ fn source_lines<'a>(root: &'a SyntaxNode, source: &'a str) -> impl Iterator<Item
         .filter_map(|(start, line)| {
             let text = line.trim_start_matches([' ', '\t']);
             let leading = line.len() - text.len();
-            // These directives print at the margin even inside a region.
+            // Ungrouped directives print at the margin. A grouped conditional
+            // supplies its actual indentation in indented_in_scope.
             let indent = match text.split_whitespace().next()? {
                 "`ifdef" | "`ifndef" | "`elsif" | "`else" | "`endif" => 0,
                 _ => columns(&line[..leading]) as usize,

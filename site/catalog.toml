@@ -6,7 +6,7 @@
 "max-pad" = "Base limit for extra alignment spaces. Signal and ANSI port columns may use twice this value."
 "exclude" = "Paths and globs to omit relative to the project file."
 "overrides" = "Ordered file and directory rules with their own settings."
-"regions.infer" = "Infer headings from indentation under an attribute, always or never."
+"regions.infer" = "Infer headings from indentation with a file marker, always or never."
 "regions.alignment" = "Share columns across sibling groups or keep each group local."
 "declarations.align-semicolons" = "Line up semicolons on signal declarations."
 "declarations.align-port-commas" = "Line up trailing ANSI port commas within each group."
@@ -276,16 +276,16 @@ intro = "Choose explicit headings or let existing indentation define the groups.
 
 [topics.regions.rules.groups]
 title = "Indentation under ordinary comments"
-text = "The preserve profile infers groups even without the file attribute. Deliberate indentation distinguishes a heading from an ordinary comment."
+text = "The preserve profile infers groups even without a file marker. Deliberate indentation distinguishes a heading from an ordinary comment."
 options = ["regions.infer","regions.alignment"]
 keywords = ["inferred comment regions","wirelace_regions","ordinary comments","indent under comments"]
 related = ["bridge","skip"]
-symbols = ["(* wirelace_regions *)"]
-limit = "The preserve profile infers groups without an attribute. The default requires the file attribute for ordinary headings."
+symbols = ["// wirelace: regions","(* wirelace_regions *)"]
+limit = "The default requires a file marker for ordinary headings."
 
 [topics.regions.rules.regions]
-title = "Nested headings under an attribute"
-text = "The file attribute enables inference in the standard configuration. With the attribute present, indent the members of each group. An ordinary unindented comment stays a comment."
+title = "Nested headings with a file marker"
+text = "The first comment enables inference for the file. Indent the members of each group. An ordinary unindented comment stays a comment."
 options = ["regions.infer","regions.alignment"]
 keywords = ["nested comment regions","implicit headings","attribute","fold groups"]
 related = ["bridge","groups"]
@@ -308,18 +308,27 @@ title = "Macros and conditional ports"
 text = "The comma before the optional connection stays inside its preprocessor branch. The closing directive stays at the margin."
 options = ["instances.commas"]
 keywords = ["preprocessor directives","ifdef","define","conditional ports"]
-related = ["macros"]
+related = ["macros","conditional"]
 symbols = ["`ifdef"]
 limit = "Each conditional branch keeps its own separators."
 
+[topics.source.rules.conditional]
+title = "Conditional storage under a heading"
+text = "The file marker enables indentation under Payload storage. Both implementations sit one level below their directives. The Status heading closes the block."
+options = ["regions.infer","indent"]
+keywords = ["conditional compilation","branch indentation","ifdef","wirelace: regions"]
+related = ["regions","directives"]
+symbols = ["`else","`endif"]
+limit = "Place the heading directly above a complete conditional in a module, interface or package body."
+
 [topics.source.rules.skip]
 title = "Hand-aligned tables"
-text = "Use the skip attribute on the whole assignment to keep a custom truth table intact while formatting surrounding code."
+text = "Place // wirelace: skip directly above the assignment to keep a custom truth table intact while formatting surrounding code."
 options = ["indent"]
 keywords = ["disable formatting","preserve a table","skip formatting","wirelace_skip"]
 related = ["groups"]
-symbols = ["(* wirelace_skip *)"]
-limit = "Apply the attribute to a complete syntax item. There is no automatic table detection."
+symbols = ["// wirelace: skip","(* wirelace_skip *)"]
+limit = "Apply the comment to a complete syntax item. There is no automatic table detection."
 
 [designs.axi]
 title = "AXI4 write master"

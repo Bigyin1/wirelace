@@ -11,9 +11,9 @@ wirelace rtl/top.sv
 wirelace --check -F rtl/files.f
 ```
 
-Group declarations under `// > Heading`. Use `(* wirelace_regions *)` before the
+Group declarations under `// > Heading`. Use `// wirelace: regions` on its own line before the
 first module to recognize existing indented groups under ordinary comments.
-Use `(* wirelace_skip *)` to preserve hand-formatted items.
+Put `// wirelace: skip` directly above an item to preserve its layout.
 
 Derived from [Astli](https://github.com/fischeti/astli) by Tim Fischer and contributors.
 Licensed under MIT OR Apache-2.0.

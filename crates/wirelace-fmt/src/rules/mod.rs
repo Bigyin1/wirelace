@@ -88,6 +88,7 @@ fn write_with_comments<'a>(
         verbatim_ranges: find_boundaries.then(Vec::new),
         unformatted: Vec::new(),
         tight: false,
+        nested_directives: false,
         operators: operators::Marks::default(),
     };
     let doc = writer.source_file(root);
@@ -111,6 +112,7 @@ struct Writer<'a> {
     /// no space; nothing breaks there either, which [`Writer::tightly`]
     /// leaves to the printer.
     tight: bool,
+    nested_directives: bool,
     operators: operators::Marks,
 }
 
@@ -137,7 +139,11 @@ impl Writer<'_> {
     ) -> Doc {
         Doc::concat([
             self.comments.leading(node),
-            rule(self, node),
+            if self.comments.skip_comment(node) {
+                self.as_written(node).unwrap_or_else(Doc::nil)
+            } else {
+                rule(self, node)
+            },
             self.comments.trailing(node),
         ])
     }
