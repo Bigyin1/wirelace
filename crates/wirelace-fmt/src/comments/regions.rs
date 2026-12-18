@@ -8,7 +8,7 @@ use std::{cell::OnceCell, ops::Range};
 use rustc_hash::FxHashMap;
 use wirelace_syntax::{
     SyntaxElement, SyntaxKind, SyntaxKind::*, SyntaxNode, SyntaxToken, first_significant,
-    significant_child_tokens,
+    last_significant, significant_child_tokens,
 };
 
 use super::{Comment, Comments, Place, Written, offset};
@@ -185,7 +185,7 @@ struct IndentedHeading {
 }
 
 enum Boundary<'a> {
-    Conditional(&'a Line, usize),
+    Nested(&'a Line, usize),
     Connection,
     Sibling,
     Delimiter,
@@ -205,7 +205,7 @@ struct Entry<'a> {
     reserved: bool,
     kind: SyntaxKind,
     region_kind: Option<SyntaxKind>,
-    conditional: Option<(Line, usize)>,
+    nested: Option<(Line, usize)>,
     leading: &'a [Comment],
     trailing: &'a [Comment],
 }
@@ -375,38 +375,29 @@ impl Comments {
                     None => self.after.get(&token),
                 };
                 let leading = comments(leading);
-                // Only a heading immediately above a complete body conditional
-                // can move its directives off the margin.
-                let conditional = item
-                    .filter(|node| {
-                        node.kind() == CONDITIONAL_REGION
+                let region_kind = item
+                    .filter(|node| !self.skip_comment(node))
+                    .and_then(|node| {
+                        // Only a heading immediately above a complete body conditional
+                        // can move its directives off the margin.
+                        if node.kind() == CONDITIONAL_REGION
                             && matches!(owner, MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL)
                             && leading.iter().any(Comment::heading)
-                    })
-                    .and_then(|node| significant_child_tokens(node).find(|t| t.text() == "`endif"))
-                    .map(|end| {
-                        let at = offset(&token).start;
-                        let prefix = source[..at].rsplit('\n').next().unwrap_or_default();
-                        (
-                            Line {
-                                at,
-                                indent: columns(prefix) as usize,
-                            },
-                            offset(&end).end,
-                        )
+                            && significant_child_tokens(node).any(|t| t.text() == "`endif")
+                        {
+                            Some(CONDITIONAL_REGION)
+                        } else {
+                            region_kind(owner, node, verbatim)
+                        }
                     });
+                let nested =
+                    item.and_then(|node| nested_item(region_kind?, node, &token, leading, source));
                 Some(Entry {
                     token,
                     reserved,
                     kind: element.kind(),
-                    region_kind: if item.is_some_and(|n| self.skip_comment(n)) {
-                        None
-                    } else if conditional.is_some() {
-                        Some(CONDITIONAL_REGION)
-                    } else {
-                        item.and_then(|item| region_kind(owner, item, verbatim))
-                    },
-                    conditional,
+                    region_kind,
+                    nested,
                     leading,
                     trailing: comments(trailing),
                 })
@@ -427,8 +418,8 @@ impl Comments {
         let mut first_heading: Option<usize> = None;
         for entry in entries.iter().rev() {
             let at = offset(&entry.token).start;
-            let boundary = if let Some((start, end)) = &entry.conditional {
-                Boundary::Conditional(start, *end)
+            let boundary = if let Some((start, end)) = &entry.nested {
+                Boundary::Nested(start, *end)
             } else if entry.kind == ARG {
                 Boundary::Connection
             } else if entry.kind.is_node() {
@@ -472,8 +463,8 @@ impl Comments {
         let first = marked.first().map_or(first, |span| span.start.min(first));
         let last = *boundaries.keys().max().unwrap();
         let lines = lines();
-        // In the enclosing scope the entire conditional is one sibling.
-        // Each branch still scans its own headings independently.
+        // Only the opening line of a nested item bounds a group of siblings.
+        // Its own scope handles internal headings and directives at the margin.
         let mut skip_until = 0;
         let mut lines = lines[lines.partition_point(|line| line.at < first)
             ..lines.partition_point(|line| line.at <= last)]
@@ -482,7 +473,7 @@ impl Comments {
                 if line.at < skip_until {
                     return None;
                 }
-                if let Some(Boundary::Conditional(start, end)) = boundaries.get(&line.at) {
+                if let Some(Boundary::Nested(start, end)) = boundaries.get(&line.at) {
                     skip_until = *end;
                     return Some(*start);
                 }
@@ -530,7 +521,7 @@ impl Comments {
                         Boundary::Heading(_)
                             | Boundary::Sibling
                             | Boundary::Connection
-                            | Boundary::Conditional(..)
+                            | Boundary::Nested(..)
                     )
                 )
             {
@@ -688,6 +679,25 @@ fn section_owner(scope: &SyntaxNode) -> Option<SyntaxNode> {
         .find(|node| !matches!(node.kind(), CONDITIONAL_BRANCH | CONDITIONAL_REGION))?;
     match owner.kind() {
         MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL | STRUCT_TYPE | UNION_TYPE => Some(owner),
+        // The parser shares blocks and control flow with procedural code.
+        // Only generate items have an uninterrupted path to a design body.
+        GENERATE_REGION | BLOCK => owner
+            .ancestors()
+            .find(|node| {
+                !matches!(
+                    node.kind(),
+                    GENERATE_REGION
+                        | BLOCK
+                        | LABELED_STMT
+                        | FOR_STMT
+                        | IF_STMT
+                        | CASE_STMT
+                        | CASE_ITEM
+                        | CONDITIONAL_REGION
+                        | CONDITIONAL_BRANCH
+                )
+            })
+            .filter(|node| matches!(node.kind(), MODULE_DECL | INTERFACE_DECL)),
         ARG_LIST
             if owner
                 .parent()
@@ -712,6 +722,40 @@ fn blank_before(token: &SyntaxToken) -> bool {
 
 fn blank_line(space: SyntaxToken) -> bool {
     space.kind() == WHITESPACE && space.text().matches('\n').count() > 1
+}
+
+/// Internal outdents belong to the nested scope. Only a conditional with
+/// a heading of its own can keep its source indent instead of the margin.
+fn nested_item(
+    kind: SyntaxKind,
+    item: &SyntaxNode,
+    token: &SyntaxToken,
+    leading: &[Comment],
+    source: &str,
+) -> Option<(Line, usize)> {
+    if !matches!(
+        kind,
+        CONDITIONAL_REGION
+            | GENERATE_REGION
+            | FOR_STMT
+            | IF_STMT
+            | CASE_STMT
+            | BLOCK
+            | INSTANTIATION
+    ) {
+        return None;
+    }
+    let at = offset(token).start;
+    let start = source[..at].trim_end_matches([' ', '\t']).len();
+    let mut indent = columns(&source[start..at]) as usize;
+    if kind == CONDITIONAL_REGION
+        && !leading.iter().any(|c| {
+            c.heading() && (c.marked() || c.indent(source).is_some_and(|depth| depth < indent))
+        })
+    {
+        indent = 0;
+    }
+    Some((Line { at, indent }, offset(&last_significant(item)?).end))
 }
 
 /// A row that can move relative to an indentation-based heading.
@@ -757,7 +801,8 @@ fn region_kind(
         | (MODULE_DECL | INTERFACE_DECL | PACKAGE_DECL, VAR_DECL | PARAM_DECL | TYPEDEF)
         | (
             MODULE_DECL | INTERFACE_DECL,
-            CONTINUOUS_ASSIGN | PROCEDURAL_BLOCK | INSTANTIATION | MACRO_CALL,
+            CONTINUOUS_ASSIGN | PROCEDURAL_BLOCK | INSTANTIATION | MACRO_CALL | GENERATE_REGION
+            | FOR_STMT | IF_STMT | CASE_STMT | BLOCK,
         ) => {
             let token = item
                 .children_with_tokens()

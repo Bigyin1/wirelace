@@ -29,9 +29,11 @@ which PULP follows too.
   `(* wirelace_regions *)` on the first unit or first module still works.
   By default, without either marker only `// >` starts a region.
   With it, a standalone `//` preserves an existing fold when the next nonblank
-  sibling is already deeper. A body fold can contain declarations, module instances,
-  standalone macro calls with or without a trailing `;`, continuous
+  sibling is already deeper. A body fold can contain declarations, module
+  instances, standalone macro calls with or without a trailing `;`, continuous
   `assign` statements, and procedural blocks such as `always_ff`.
+  It can also contain `generate` regions and module-level `for`, `if` and
+  `case` constructs. Headings inside a generate block have their own scope.
   In a header list, every port must state
   its direction (`input`, `output`, `inout`, or `ref`), and every parameter
   must state `parameter` or `localparam`. Use a marked
