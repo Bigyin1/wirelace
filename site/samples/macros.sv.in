@@ -1,5 +1,5 @@
-module fabric;
-bridge u_bridge(
+module example;
+child u_child(
  // > Request
  .clk_i(clk_i)
  ,`CONNECT_REQ(source, sink)

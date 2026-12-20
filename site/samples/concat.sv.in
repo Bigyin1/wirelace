@@ -1,10 +1,10 @@
-module pack;
-assign payload = {
+module example;
+assign data = {
 header, flags,
 {4{valid}}, tag,
 data_hi, data_lo
 };
-assign interrupts = {irq_1
-                     , irq_2
-                     , irq_3};
+assign group = {first
+               , second
+               , third};
 endmodule

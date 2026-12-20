@@ -1,13 +1,12 @@
-module bridge(
- // > Clocks and resets
+module example(
+ // > Common
  input logic clk_i,input logic rst_ni,
- // > AXI
-   // > Write address
-   input logic [31:0] awaddr_i,input logic awvalid_i,output logic awready_o,
-   // > Write data
-   input logic [63:0] wdata_i,input logic [7:0] wstrb_i,
-   input logic wvalid_i,output logic wready_o,
- // > APB
- output logic [15:0] paddr_o,output logic penable_o,input logic pready_i
+ // > Inputs
+   // > Control
+   input logic enable_i,input logic valid_i,
+   // > Values
+   input logic [15:0] data_i,input logic [3:0] tag_i,
+ // > Outputs
+ output logic [15:0] result_o,output logic ready_o
 );
 endmodule

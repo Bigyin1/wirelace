@@ -1,12 +1,12 @@
-module top;
-fifo #(.W(32)
-,.DEPTH(16)) u_fifo(
-  // > Clock and reset
+module example;
+child #(.Width(32)
+,.Count(16)) u_child(
+  // > Common
   .clk_i(clk)
   ,.rst_ni(rst_n)
-  // > Payload
-  ,.data_i(bus.data)
-  ,.valid_i(bus.valid)
+  // > Values
+  ,.data_i(item.data)
+  ,.valid_i(item.valid)
   ,.ready_o(ready)
   ,.test_o()
 );

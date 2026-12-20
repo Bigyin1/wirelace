@@ -1,15 +1,14 @@
-module endian_swap;
-wire [6:0] opcode=decode_i.instr[6:0];
-wire [2:0] funct3=decode_i.instr[14:12];
-wire [4:0] rs1=decode_i.instr[19:15];
-wire [4:0] rs2=decode_i.instr[24:20];
+module example;
+wire [6:0] kind=value.data[6:0];
+wire [2:0] mode=value.data[14:12];
+wire [4:0] index=value.data[19:15];
 
-assign swapped[31:24]=req.data[7:0];
-assign swapped[23:16]=req.data[15:8];
-assign swapped[15:8]=req.data[23:16];
-assign swapped[7:0]=req.data[31:24];
+assign result[31:24]=in.data[7:0];
+assign result[23:16]=in.data[15:8];
+assign result[15:8]=in.data[23:16];
+assign result[7:0]=in.data[31:24];
 
-assign slot[9]=lane[10];
-assign slot[10]=lane[9];
-assign debug_o=lane[DebugLane];
+assign slot[9]=item[10];
+assign slot[10]=item[9];
+assign selected=item[Index];
 endmodule

@@ -1,10 +1,10 @@
-module mux;
-assign data_o = bypass_i ? in_i :
-has_credit_i ? queued_data :
-'0;
+module example;
+assign result=clear ? '0 :
+load_next ? next_value :
+current_value;
 
-assign compl = aa ? other :
-               (some3 | some4);
-assign some = a ? b : c;
-assign some2 = a ? bb : c;
+assign valid=use_a ? valid_a :
+             (valid_b | valid_c);
+assign low=enable ? data_lo : '0;
+assign upper=select_hi ? data_hi : '0;
 endmodule

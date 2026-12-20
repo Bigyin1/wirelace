@@ -23,7 +23,7 @@ fn style_prints_rules_and_a_config_without_reading_the_manifest() {
         "Leading commas",
         "Trailing port commas",
         "2 × max-pad",
-        ",.awvalid_i",
+        ",.valid_i",
         "Each packed dimension",
         "Inline assignments in an `if` / `else if` chain",
         "(* wirelace_skip *)",

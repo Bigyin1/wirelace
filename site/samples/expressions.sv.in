@@ -1,4 +1,4 @@
-module arbiter;
+module example;
 assign busy_o = locked |
 pending_write_request |
 read_active;

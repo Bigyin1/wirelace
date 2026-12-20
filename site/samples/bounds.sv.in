@@ -1,5 +1,5 @@
 module wrapper;
-pipeline u_pipe(
+child u_child(
 .clk_i(clk),
 .rst_ni(rst_n),
 .payload_i({route_id, destination, source, tag, data}),

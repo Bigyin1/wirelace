@@ -3,7 +3,7 @@ always_comb begin
 if (clear)
 a=0;
 else if (load_data)
-long_reg=data;
+result=data;
 else
 a+=1;
 

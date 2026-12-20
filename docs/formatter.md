@@ -50,8 +50,8 @@ which PULP follows too.
   the separator, the formatter leaves it inside the macro.
   Put a heading above the leading comma when using comma-first style.
   Sibling groups share columns across blank lines. Nested groups have
-  their own columns, so an AXI channel never pushes an APB channel to
-  the right when the buses have separate parent headings.
+  their own columns. A long name in one parent group does not shift
+  the columns under another heading.
 - **A heading can group a complete conditional** in a module, interface
   or package body. Indent the opening directive under an ordinary heading
   with inference enabled, or use `// >` to request the group explicitly.
@@ -60,10 +60,10 @@ which PULP follows too.
 
   ```systemverilog
   // wirelace: regions
-  module bridge;
+  module example;
     // Storage
-      `ifdef USE_RAM
-        ram u_ram ();
+      `ifdef USE_CHILD
+        child u_child ();
       `else
         logic [31:0] data_q;
       `endif
@@ -100,15 +100,16 @@ which PULP follows too.
   Comments and conditional branches keep their token order.
 
   ```systemverilog
-  bridge u_bridge (
+  child u_child (
      .clk_i (clk)
-    // > AXI
-      // > AW
-        ,.awvalid_i (valid  )
-        ,.awaddr_i  (address)
-      // > W
-        ,.wdata_i   (data   )
-    ,.irq_o (irq)
+    // > Inputs
+      // > Control
+        ,.valid_i (valid  )
+        ,.addr_i  (address)
+      // > Values
+        ,.data_i  (data   )
+    // > Outputs
+      ,.done_o (done)
   );
   ```
 
@@ -123,7 +124,7 @@ which PULP follows too.
   // > Storage
     logic [ 3:0][  7:0] a       ;
     logic [15:0][127:0] matrix  ;
-    logic [ 7:0]        fifo[N] ;
+    logic [ 7:0]        item[N] ;
   ```
 
   If space runs out, drop padding before closing parentheses, port commas
@@ -187,7 +188,7 @@ which PULP follows too.
   branch stays inside that branch.
 
   ```systemverilog
-  module bridge (
+  module example (
     // > Data
       input  logic [ 7:0] data_i  ,
       inout  wire  [15:0] bus_io  ,
@@ -292,16 +293,15 @@ We take the second, and the first only where the second cannot fit.
   Use `expressions.max-pad = 0` to disable this padding.
 
   ```systemverilog
-  assign take_aw = aw_valid && addr_ready && !addr_fifo_full;
-  assign take_w  = w_valid  && data_ready && !data_fifo_full;
-  assign take_b  = b_valid  && resp_ready && !resp_fifo_full;
+  assign read_ok  = valid   && ready   && !full;
+  assign write_ok = enabled && grant   && !busy;
+  assign retry    = failed  && pending && !hold;
 
-  assign irq_rx  = rx_pending    & rx_enable;
-  assign irq_tx  = tx_done       & tx_enable;
-  assign irq_err = error_pending & error_enable;
+  assign low  = bits       & mask;
+  assign high = other_bits & upper_mask;
 
-  assign wake_rx = (rx_valid && rx_ready) || timeout;
-  assign wake_tx = (tx_req && tx_grant)   || retry;
+  assign active = (valid && ready) || force_on;
+  assign done   = (req && ack)     || timeout;
   ```
 
 - **Offsets and counters** also use `expressions.align-operators`. Adjacent
@@ -318,21 +318,21 @@ We take the second, and the first only where the second cannot fit.
   assign wr_next = wr_index_q + 1;
   ```
 
-- **Bus width checks and byte lanes** use the same setting. A simple
+- **Width checks and indexed slices** use the same setting. A simple
   immediate `assert` with a one-line failure action aligns both the comparison
   and `else`. In a byte swap the offset on the left grows as the offset on
   the right shrinks. Each side gets its own column.
 
   ```systemverilog
   initial begin
-    assert (AxiDataWidth == 8 * StrbWidth) else $fatal(1, "Invalid strobe count");
-    assert (OutWidth     == AxiDataWidth)  else $fatal(1, "Width mismatch");
-    assert (IdWidth      == ReqIdWidth)    else $fatal(1, "ID mismatch");
+    assert (InputWidth == 8 * StrbWidth) else $fatal(1, "Invalid strobe count");
+    assert (OutWidth   == InputWidth)    else $fatal(1, "Width mismatch");
+    assert (IdWidth    == ReqIdWidth)    else $fatal(1, "ID mismatch");
   end
 
-  assign pixel_o[0  +: 8] = rgb_i[16 +: 8];
-  assign pixel_o[8  +: 8] = rgb_i[8  +: 8];
-  assign pixel_o[16 +: 8] = rgb_i[0  +: 8];
+  assign result_o[0  +: 8] = data_i[16 +: 8];
+  assign result_o[8  +: 8] = data_i[8  +: 8];
+  assign result_o[16 +: 8] = data_i[0  +: 8];
   ```
 
   A select needs the same direction (`+:` or `-:`) and dimension. A select
@@ -340,25 +340,24 @@ We take the second, and the first only where the second cannot fit.
   with a plain colon keep their usual spacing.
 
 - **Matching wrappers and named connections** can expose one expression
-  for alignment. In these interrupt requests the reduction OR applies to
+  for alignment. In these assignments the reduction OR applies to
   the entire mask. Changing one wrapper to `&(...)` starts a new group.
 
   ```systemverilog
-  assign irq_rx  = |(rx_pending & rx_mask);
-  assign irq_tx  = |(tx_done    & tx_mask);
-  assign irq_dma = |(dma_errors & dma_mask);
+  assign any_a = |(pending      & mask_a);
+  assign any_b = |(enabled_bits & mask_b);
 
-  stream_fifo u_fifo (
+  child u_child (
     .clk_i  (clk_i                 ),
     .rst_ni (rst_ni                ),
     .push_i (in_valid  && in_ready ),
     .pop_i  (out_valid && out_ready),
-    .data_i (pixel_o               ),
-    .data_o (pixel_q               )
+    .data_i (result_o              ),
+    .data_o (result_q              )
   );
   ```
 
-  The FIFO handshakes share a column inside the port connections. An empty
+  The two `&&` operators share a column inside the port connections. An empty
   or implicit connection interrupts the group. The formatter leaves
   operators inside function arguments and deeper parentheses alone.
 
@@ -436,11 +435,11 @@ files = ["rtl/legacy", "sim/**/*.sv"]
 profile = "preserve"
 
 [[fmt.overrides]]
-files = ["rtl/legacy/bridge.sv"]
+files = ["rtl/legacy/top.sv"]
 indent = 4
 ```
 
-Here the bridge uses the preserve profile, a width of 120 and four spaces
+Here the file uses the preserve profile, a width of 120 and four spaces
 per indent. A directory name includes its descendants. Use `rtl/*.sv`
 for one level or `rtl/**/*.sv` for all levels. Each matching rule applies
 in order. The last selected profile supplies the defaults. Explicit options
@@ -448,13 +447,13 @@ from the project and matching rules take precedence, with later values
 winning. Keep `exclude` global. Files outside the configuration directory
 use the project settings.
 
-Run `wirelace --show-config rtl/legacy/bridge.sv` to see the settings
+Run `wirelace --show-config rtl/legacy/top.sv` to see the settings
 for a path without reading or writing it. Use `--config FILE` to select
 a different configuration. The output is a reusable TOML snapshot of the
 selected profile and resolved formatting options. It omits selection rules
 and unlimited closing padding. An initial comment identifies excluded paths.
 
-For editor input use `wirelace --stdin-filename rtl/legacy/bridge.sv -`.
+For editor input use `wirelace --stdin-filename rtl/legacy/top.sv -`.
 The name is relative to the working directory and need not exist. Config
 discovery still starts at the working directory. Excluded input passes
 through unchanged. Plain `wirelace -` uses global settings.

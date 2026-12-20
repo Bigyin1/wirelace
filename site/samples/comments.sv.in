@@ -1,4 +1,4 @@
-module tracker;
+module example;
 logic [7:0] issued_q;// requests sent
 logic [7:0] completed_q; // responses seen
 

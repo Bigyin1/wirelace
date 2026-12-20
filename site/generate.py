@@ -29,8 +29,6 @@ class Example:
 
     @property
     def link(self) -> str:
-        if self.page.startswith("designs/"):
-            return self.page
         anchor = re.sub("[^a-z0-9]+", "-", self.title.lower()).strip("-")
         return f"{self.page}#{anchor}"
 
@@ -38,6 +36,7 @@ class Example:
         return {
             "id": self.name,
             "title": self.title,
+            "featured": self.data.get("featured", False),
             "url": self.link.replace(".md", "/"),
             "terms": [
                 self.data["text"],
@@ -53,11 +52,9 @@ def collect(catalog: dict) -> dict[str, Example]:
     examples = {}
     for topic, section in catalog["topics"].items():
         for key, data in section["rules"].items():
-            if key in examples or key in catalog["designs"]:
+            if key in examples:
                 raise ValueError(f"Duplicate sample {key}")
             examples[key] = Example(key, f"examples/{topic}.md", data)
-    for key, data in catalog["designs"].items():
-        examples[key] = Example(key, f"designs/{key}.md", data)
     for item in examples.values():
         unknown = set(item.data["related"]) - examples.keys()
         if unknown:
@@ -183,8 +180,7 @@ def render_example(
     item: Example, examples: dict[str, Example], values: dict, work: Path
 ) -> str:
     data = item.data
-    heading = "#" if item.page.startswith("designs/") else "##"
-    parts = [f"{heading} {item.title}", data["text"]]
+    parts = [f"## {item.title}", data["text"]]
     source = (SITE / f"samples/{item.name}.sv.in").read_text()
     parts.extend(['<div class="wl-example" markdown="1">', tab("Input", source)])
     for profile in PROFILES:
@@ -194,7 +190,6 @@ def render_example(
     )
     if "options" in data:
         parts.append(config_block(data["options"], values))
-        parts.append("**Topics** " + " · ".join(data["keywords"]))
     if "limit" in data:
         parts.append("**Limit** " + data["limit"])
     links = [
@@ -217,23 +212,16 @@ def render_pages(
             gallery.append(f"- [{item.title}]({item.link})")
         (CONTENT / f"examples/{key}.md").write_text("\n\n".join(parts))
         gallery.append("")
-    gallery.append("## Complete modules\n")
-    for key in catalog["designs"]:
-        item = examples[key]
-        (CONTENT / item.page).write_text(render_example(item, examples, values, work))
-        gallery.append(f"- [{item.title}]({item.link})")
     (CONTENT / "gallery.md").write_text("\n".join(gallery) + "\n")
 
 
-def navigation(catalog: dict, examples: dict[str, Example]) -> None:
+def navigation(catalog: dict) -> None:
     config = (SITE / "zensical.toml").read_text()
-    topics = {
-        data["title"]: f"examples/{key}.md" for key, data in catalog["topics"].items()
-    }
-    designs = {examples[key].title: examples[key].page for key in catalog["designs"]}
-    for name, links in [("topics", topics), ("designs", designs)]:
-        rows = [f'    {{ "{title}" = "{page}" }},' for title, page in links.items()]
-        config = config.replace(f"    # {name}", "\n".join(rows))
+    rows = [
+        f'    {{ "{topic["title"]}" = "examples/{key}.md" }},'
+        for key, topic in catalog["topics"].items()
+    ]
+    config = config.replace("    # topics", "\n".join(rows))
     (SITE / "generated.toml").write_text(config)
 
 
@@ -247,11 +235,10 @@ def main(work: Path) -> None:
     if samples != examples.keys():
         raise ValueError(f"Check catalog samples {samples ^ examples.keys()}")
     values = settings(catalog)
-    for folder in ("examples", "designs"):
-        (CONTENT / folder).mkdir(exist_ok=True)
+    (CONTENT / "examples").mkdir(exist_ok=True)
     render_options(catalog, values, examples)
     render_pages(catalog, examples, values, work)
-    navigation(catalog, examples)
+    navigation(catalog)
     entries = [item.search_entry() for item in examples.values()]
     (CONTENT / "assets/catalog.js").write_text(
         f"window.wirelaceCatalog = {json.dumps(entries)};\n"

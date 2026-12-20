@@ -24,7 +24,5 @@ and opaque text can exceed the requested width. See
 
 A construct without a layout rule can retain its original text. WireLace
 checks token preservation before writing. Run `wirelace --diff` to review
-the result and use [the skip attribute](examples/source.md#hand-aligned-tables)
+the result and use [the skip marker](examples/source.md#hand-aligned-tables)
 for hand-crafted tables. Use your normal compiler for design verification.
-The complete modules on this site exercise formatting and have no simulation
-or synthesis guarantees.

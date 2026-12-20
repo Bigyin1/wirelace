@@ -98,21 +98,77 @@
 #wl-options td:last-child { min-width: 7rem }
 #wl-options td a { font-weight: 600 }
 #wl-options td a code { color: var(--md-accent-fg-color) }
-.wl-panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+#wl-play { margin-block: 1.1rem .7rem }
+#wl-play .wl-controls {
+  display: flex;
+  align-items: center;
+  gap: .7rem 1.2rem;
+  margin-bottom: .85rem;
+}
+#wl-play .wl-controls label {
+  display: flex;
+  gap: .45rem;
+  align-items: center;
+}
+#wl-play .wl-controls select {
+  margin: 0;
+  width: auto;
+  min-width: 0;
+  padding: .3rem .55rem;
+}
+#wl-play .wl-controls a { margin-left: auto }
+.wl-panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: .85rem;
+  margin: 0;
+}
+.wl-panes > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: .5rem;
+  overflow: hidden;
+  background: var(--md-code-bg-color);
+}
+.wl-panes > div:focus-within { outline: 2px solid var(--md-accent-fg-color) }
+.wl-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 2.1rem;
+  padding: 0 .75rem;
+  font-size: .71rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--md-default-fg-color--lightest);
+  background: var(--md-default-bg-color);
+}
+#wl-copy {
+  font: inherit;
+  font-size: .66rem;
+  color: var(--md-primary-fg-color);
+  cursor: pointer;
+}
+#wl-copy:hover:enabled { text-decoration: underline }
+#wl-copy:disabled { opacity: .5; cursor: default }
+#wl-input, #wl-output { display: flex; flex: 1 }
 #wl-play .cm-editor {
-  height: clamp(18rem, 55vh, 38rem);
-  margin-top: .3rem;
+  flex: 1;
+  min-width: 0;
+  min-height: min(15rem, 55vh);
+  max-height: 68vh;
   background: var(--md-code-bg-color);
   color: var(--md-code-fg-color);
-  border: 1px solid var(--md-default-fg-color--lightest);
-  border-radius: .45rem;
-  overflow: hidden;
 }
-#wl-play .cm-focused { outline: 2px solid var(--md-accent-fg-color) }
+#wl-play .cm-focused { outline: none }
 #wl-play .cm-scroller {
-  font: .67rem/1.65 ui-monospace, Menlo, Consolas, monospace;
+  font: .67rem/1.6 ui-monospace, Menlo, Consolas, monospace;
   font-variant-ligatures: none;
+  overflow: auto;
 }
+#wl-play .cm-content, #wl-play .cm-gutter { padding-block: .55rem }
 #wl-play .cm-gutters, #wl-play .cm-panels {
   color: var(--md-default-fg-color--light);
   background: var(--md-code-bg-color);
@@ -129,16 +185,23 @@
 #wl-play .sv-keyword { color: var(--md-code-hl-keyword-color) }
 #wl-play .sv-operator { color: var(--md-code-hl-operator-color) }
 #wl-play .sv-macro { color: var(--md-primary-fg-color) }
-#wl-play .wl-controls label:first-child { flex: 1 1 10rem }
-#wl-format, .wl-shortcuts button:hover, .wl-controls button:enabled:hover {
+.wl-shortcuts button:hover {
   background: var(--md-primary-fg-color);
   color: var(--md-default-bg-color);
 }
-#wl-status { align-self: center; flex: 1; overflow-wrap: anywhere }
-#wl-play .wl-panes > div { min-width: 0 }
-.wl-error { color: var(--md-accent-fg-color) }
-@media (max-width: 45rem) {
+#wl-status {
+  min-height: 1.2rem;
+  margin-top: .5rem;
+  font-size: .66rem;
+  color: var(--md-default-fg-color--light);
+  overflow-wrap: anywhere;
+}
+#wl-status.wl-error { color: var(--md-accent-fg-color) }
+@media (max-width: 48rem) {
   .wl-panes { grid-template-columns: minmax(0, 1fr) }
-  #wl-play .cm-editor { height: 14rem }
+  #wl-play .cm-editor { min-height: 8rem; max-height: 55vh }
   .wl-controls label { flex: 1 1 7rem }
+  #wl-play .wl-controls { gap: .5rem }
+  #wl-play .wl-controls label { flex: 1 1 auto }
+  #wl-play .wl-controls select { flex: 1 }
 }
