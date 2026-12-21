@@ -23,9 +23,6 @@ nav = [
     { "Settings by path" = "paths.md" },
     { "Moving to sections" = "sections.md" },
   ] },
-  { "Complete examples" = [
-    # designs
-  ] },
   { "Reference" = [
     { "Command line" = "reference.md" },
     { "Formatting rules" = "style.md" },

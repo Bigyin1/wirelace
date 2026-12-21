@@ -1,5 +1,5 @@
 module encoder;
-(* wirelace_skip *)
+// wirelace: skip
 assign fire = ( valid & ready         ) |
               (         ready & retry ) |
               ( valid         & retry );

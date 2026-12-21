@@ -1,0 +1,11 @@
+// wirelace: regions
+module example;
+  // Value
+    `ifdef USE_DEFAULT
+      assign result=DefaultValue;
+    `else
+      assign result=data_i;
+    `endif
+  // Status
+    assign ready_o=valid_i&&!busy;
+endmodule

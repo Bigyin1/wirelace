@@ -23,14 +23,17 @@ which PULP follows too.
   kind also ends a marked region, with parameters and types counting as
   one kind. A branch boundary, the end of the enclosing construct or a
   blank line before an item without a heading also ends the region.
-- **To infer regions from indentation**, put `(* wirelace_regions *)`
-  on the first module or on a package or interface that opens the file.
-  The attribute applies to the whole file, including later modules.
-  The formatter never inserts it. By default, without it only `// >` starts a region.
+- **To infer regions from indentation**, put `// wirelace: regions` on
+  its own line before the first module, interface or package. It applies
+  to the whole file, including later modules. The original attribute
+  `(* wirelace_regions *)` on the first unit or first module still works.
+  By default, without either marker only `// >` starts a region.
   With it, a standalone `//` preserves an existing fold when the next nonblank
-  sibling is already deeper. A body fold can contain declarations,
-  standalone macro calls with or without a trailing `;`, continuous
+  sibling is already deeper. A body fold can contain declarations, module
+  instances, standalone macro calls with or without a trailing `;`, continuous
   `assign` statements, and procedural blocks such as `always_ff`.
+  It can also contain `generate` regions and module-level `for`, `if` and
+  `case` constructs. Headings inside a generate block have their own scope.
   In a header list, every port must state
   its direction (`input`, `output`, `inout`, or `ref`), and every parameter
   must state `parameter` or `localparam`. Use a marked
@@ -47,9 +50,27 @@ which PULP follows too.
   the separator, the formatter leaves it inside the macro.
   Put a heading above the leading comma when using comma-first style.
   Sibling groups share columns across blank lines. Nested groups have
-  their own columns, so an AXI channel never pushes an APB channel to
-  the right when the buses have separate parent headings.
-- **Branching directives sit at column 0**, nested or not: `` `ifdef ``,
+  their own columns. A long name in one parent group does not shift
+  the columns under another heading.
+- **A heading can group a complete conditional** in a module, interface
+  or package body. Indent the opening directive under an ordinary heading
+  with inference enabled, or use `// >` to request the group explicitly.
+  The directives sit one level below the heading. Each branch adds one
+  more level for its contents.
+
+  ```systemverilog
+  // wirelace: regions
+  module example;
+    // Storage
+      `ifdef USE_CHILD
+        child u_child ();
+      `else
+        logic [31:0] data_q;
+      `endif
+  endmodule
+  ```
+
+- **Other branching directives sit at column 0**, nested or not: `` `ifdef ``,
   `` `ifndef ``, `` `elsif ``, `` `else ``, `` `endif ``. A branch's contents
   are indented as if the directives were absent. The next entry after a
   conditional starts a new line. A leading comma in an instance stays
@@ -79,15 +100,16 @@ which PULP follows too.
   Comments and conditional branches keep their token order.
 
   ```systemverilog
-  bridge u_bridge (
+  child u_child (
      .clk_i (clk)
-    // > AXI
-      // > AW
-        ,.awvalid_i (valid  )
-        ,.awaddr_i  (address)
-      // > W
-        ,.wdata_i   (data   )
-    ,.irq_o (irq)
+    // > Inputs
+      // > Control
+        ,.valid_i (valid  )
+        ,.addr_i  (address)
+      // > Values
+        ,.data_i  (data   )
+    // > Outputs
+      ,.done_o (done)
   );
   ```
 
@@ -102,7 +124,7 @@ which PULP follows too.
   // > Storage
     logic [ 3:0][  7:0] a       ;
     logic [15:0][127:0] matrix  ;
-    logic [ 7:0]        fifo[N] ;
+    logic [ 7:0]        item[N] ;
   ```
 
   If space runs out, drop padding before closing parentheses, port commas
@@ -166,7 +188,7 @@ which PULP follows too.
   branch stays inside that branch.
 
   ```systemverilog
-  module bridge (
+  module example (
     // > Data
       input  logic [ 7:0] data_i  ,
       inout  wire  [15:0] bus_io  ,
@@ -181,7 +203,7 @@ which PULP follows too.
 - **Variable and net declarations keep line breaks after commas.**
   Additional names wrap under the first name when the row exceeds `width`.
   Continuation lines take no extra padding before `;` or trailing comments.
-  Put `(* wirelace_skip *)` before the declaration to keep a hand-aligned
+  Put `// wirelace: skip` on its own line before the declaration to keep a hand-aligned
   table of names intact.
 - **Every broken list is a table**, whether or not a directive stands in it:
   a module's, interface's or program's ports and parameters, a function's,
@@ -223,12 +245,11 @@ which PULP follows too.
 - **Bins line up on their `=`**, as 1503 pairs of consecutive bins in the
   corpus do to 1183. A cover point's label goes against its `:`, 2657 to
   875, and a covergroup's arguments against its name, as a function's do.
-- **`(* wirelace_skip *)` keeps the item it stands on as written**, moved
-  as a verbatim run is: an item, a statement, a member. An attribute rather
-  than a comment, as lint's waivers are: it belongs to its node, so no
-  layout can part them. A macro call or a directive takes no attribute, so
-  it cannot be kept. To preserve a hand-aligned expression, put the
-  attribute on its own line before the entire `if` or assignment.
+- **`// wirelace: skip` preserves the next item.** Put it on a separate
+  line directly above a declaration, statement or member. It preserves
+  the internal layout and lets the item move with the surrounding block.
+  For a hand-aligned expression, put it above the entire `if` or assignment.
+  The original `(* wirelace_skip *)` attribute remains supported.
   The formatter does not infer tables from spaces in expressions.
 - **A file with an encrypted envelope is written as it is.** Ciphertext has
   no layout to improve, and a line of it moved may no longer decrypt.
@@ -272,16 +293,15 @@ We take the second, and the first only where the second cannot fit.
   Use `expressions.max-pad = 0` to disable this padding.
 
   ```systemverilog
-  assign take_aw = aw_valid && addr_ready && !addr_fifo_full;
-  assign take_w  = w_valid  && data_ready && !data_fifo_full;
-  assign take_b  = b_valid  && resp_ready && !resp_fifo_full;
+  assign read_ok  = valid   && ready   && !full;
+  assign write_ok = enabled && grant   && !busy;
+  assign retry    = failed  && pending && !hold;
 
-  assign irq_rx  = rx_pending    & rx_enable;
-  assign irq_tx  = tx_done       & tx_enable;
-  assign irq_err = error_pending & error_enable;
+  assign low  = bits       & mask;
+  assign high = other_bits & upper_mask;
 
-  assign wake_rx = (rx_valid && rx_ready) || timeout;
-  assign wake_tx = (tx_req && tx_grant)   || retry;
+  assign active = (valid && ready) || force_on;
+  assign done   = (req && ack)     || timeout;
   ```
 
 - **Offsets and counters** also use `expressions.align-operators`. Adjacent
@@ -298,21 +318,21 @@ We take the second, and the first only where the second cannot fit.
   assign wr_next = wr_index_q + 1;
   ```
 
-- **Bus width checks and byte lanes** use the same setting. A simple
+- **Width checks and indexed slices** use the same setting. A simple
   immediate `assert` with a one-line failure action aligns both the comparison
   and `else`. In a byte swap the offset on the left grows as the offset on
   the right shrinks. Each side gets its own column.
 
   ```systemverilog
   initial begin
-    assert (AxiDataWidth == 8 * StrbWidth) else $fatal(1, "Invalid strobe count");
-    assert (OutWidth     == AxiDataWidth)  else $fatal(1, "Width mismatch");
-    assert (IdWidth      == ReqIdWidth)    else $fatal(1, "ID mismatch");
+    assert (InputWidth == 8 * StrbWidth) else $fatal(1, "Invalid strobe count");
+    assert (OutWidth   == InputWidth)    else $fatal(1, "Width mismatch");
+    assert (IdWidth    == ReqIdWidth)    else $fatal(1, "ID mismatch");
   end
 
-  assign pixel_o[0  +: 8] = rgb_i[16 +: 8];
-  assign pixel_o[8  +: 8] = rgb_i[8  +: 8];
-  assign pixel_o[16 +: 8] = rgb_i[0  +: 8];
+  assign result_o[0  +: 8] = data_i[16 +: 8];
+  assign result_o[8  +: 8] = data_i[8  +: 8];
+  assign result_o[16 +: 8] = data_i[0  +: 8];
   ```
 
   A select needs the same direction (`+:` or `-:`) and dimension. A select
@@ -320,25 +340,24 @@ We take the second, and the first only where the second cannot fit.
   with a plain colon keep their usual spacing.
 
 - **Matching wrappers and named connections** can expose one expression
-  for alignment. In these interrupt requests the reduction OR applies to
+  for alignment. In these assignments the reduction OR applies to
   the entire mask. Changing one wrapper to `&(...)` starts a new group.
 
   ```systemverilog
-  assign irq_rx  = |(rx_pending & rx_mask);
-  assign irq_tx  = |(tx_done    & tx_mask);
-  assign irq_dma = |(dma_errors & dma_mask);
+  assign any_a = |(pending      & mask_a);
+  assign any_b = |(enabled_bits & mask_b);
 
-  stream_fifo u_fifo (
+  child u_child (
     .clk_i  (clk_i                 ),
     .rst_ni (rst_ni                ),
     .push_i (in_valid  && in_ready ),
     .pop_i  (out_valid && out_ready),
-    .data_i (pixel_o               ),
-    .data_o (pixel_q               )
+    .data_i (result_o              ),
+    .data_o (result_q              )
   );
   ```
 
-  The FIFO handshakes share a column inside the port connections. An empty
+  The two `&&` operators share a column inside the port connections. An empty
   or implicit connection interrupts the group. The formatter leaves
   operators inside function arguments and deeper parentheses alone.
 
@@ -416,11 +435,11 @@ files = ["rtl/legacy", "sim/**/*.sv"]
 profile = "preserve"
 
 [[fmt.overrides]]
-files = ["rtl/legacy/bridge.sv"]
+files = ["rtl/legacy/top.sv"]
 indent = 4
 ```
 
-Here the bridge uses the preserve profile, a width of 120 and four spaces
+Here the file uses the preserve profile, a width of 120 and four spaces
 per indent. A directory name includes its descendants. Use `rtl/*.sv`
 for one level or `rtl/**/*.sv` for all levels. Each matching rule applies
 in order. The last selected profile supplies the defaults. Explicit options
@@ -428,13 +447,13 @@ from the project and matching rules take precedence, with later values
 winning. Keep `exclude` global. Files outside the configuration directory
 use the project settings.
 
-Run `wirelace --show-config rtl/legacy/bridge.sv` to see the settings
+Run `wirelace --show-config rtl/legacy/top.sv` to see the settings
 for a path without reading or writing it. Use `--config FILE` to select
 a different configuration. The output is a reusable TOML snapshot of the
 selected profile and resolved formatting options. It omits selection rules
 and unlimited closing padding. An initial comment identifies excluded paths.
 
-For editor input use `wirelace --stdin-filename rtl/legacy/bridge.sv -`.
+For editor input use `wirelace --stdin-filename rtl/legacy/top.sv -`.
 The name is relative to the working directory and need not exist. Config
 discovery still starts at the working directory. Excluded input passes
 through unchanged. Plain `wirelace -` uses global settings.
@@ -494,9 +513,10 @@ align-parameter-commas = false
   a comma. Only commas at the ends of rows are padded, with at least one
   space when the limits permit. A struct type's members end in semicolons.
   Use the pattern settings for struct **values** written as `'{…}`.
-- `regions.infer = "attribute"` follows `(* wirelace_regions *)`. Use
+- `regions.infer = "attribute"` follows `// wirelace: regions` or the
+  original attribute. Use
   `"always"` to recognize existing indentation under ordinary comments
-  in every file or `"never"` to ignore it even with the attribute.
+  in every file or `"never"` to ignore it even with a file marker.
   Explicit `// >` headings work in all three modes.
 - `regions.alignment = "siblings"` shares columns across headings at the
   same level under the same parent. `"local"` measures each group separately.

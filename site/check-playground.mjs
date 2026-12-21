@@ -23,27 +23,29 @@ runInNewContext((await read("formatter.js")).toString(), {
 async function format(source, profile) {
   let result;
   worker.postMessage = message => { result = message; };
-  await worker.onmessage({data: {source, profile}});
+  await worker.onmessage({data: {source, profile, request: 42}});
+  assert.equal(result.request, 42);
   return result;
 }
 
 const sample = "// 🙂\nmodule demo; initial $display(\"//\"); assign q = `MASK & 8'hff; endmodule";
-let highlighted;
-worker.postMessage = result => { highlighted = result; };
-await worker.onmessage({data: {source: sample, revision: 42}});
-assert.equal(highlighted.revision, 42);
-assert.equal(highlighted.colors.length, sample.length);
+const {inputColors} = await format(sample, 1);
+assert.equal(inputColors.length, sample.length);
 for (const [part, color] of [["//", 1], ['"//"', 2], ["8'hff", 3], ["`MASK", 4], ["$display", 5], ["module", 6], ["&", 7]]) {
-  assert.equal(highlighted.colors[sample.indexOf(part)], color, part);
+  assert.equal(inputColors[sample.indexOf(part)], color, part);
 }
 
-assert.match((await format("module incomplete;", 1)).error, /module/);
+const incomplete = await format("module incomplete;", 1);
+assert.match(incomplete.error, /module/);
+assert.equal(incomplete.inputColors[0], 6);
+assert.equal(incomplete.text, undefined);
 assert.match((await format("é".repeat(65537), 1)).error, /128 KiB/);
 for (const [id, source] of Object.entries(sources)) {
   for (const [index, profile] of profiles.entries()) {
     const config = profile ? "examples/" + profile + ".toml" : "crates/cli/src/full.toml";
     const text = execFileSync(cli, ["--config", config, "-"], {input: source, encoding: "utf8"});
     const result = await format(source, index);
+    assert.equal(result.inputColors.length, source.length);
     assert.equal(result.text, text, id + " / " + profile);
     assert.equal(result.colors.length, text.length);
   }

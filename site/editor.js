@@ -1,6 +1,6 @@
 import {EditorState, StateEffect, StateField, RangeSetBuilder} from "@codemirror/state";
 import {Decoration, EditorView, keymap, lineNumbers, highlightActiveLine} from "@codemirror/view";
-import {defaultKeymap, history, historyKeymap} from "@codemirror/commands";
+import {defaultKeymap, history, historyKeymap, isolateHistory} from "@codemirror/commands";
 import {bracketMatching} from "@codemirror/language";
 import {searchKeymap} from "@codemirror/search";
 
@@ -37,7 +37,7 @@ export function editor(parent, onEdit) {
   const view = new EditorView({
     parent,
     extensions: [
-      syntax, lineNumbers(), bracketMatching(),
+      syntax, lineNumbers(), bracketMatching(), EditorView.lineWrapping,
       EditorState.tabSize.of(2),
       EditorState.readOnly.of(!editable),
       EditorView.editable.of(editable),
@@ -57,11 +57,13 @@ export function editor(parent, onEdit) {
       if (colors.length === view.state.doc.length) view.dispatch({effects: paint.of(colors)});
     },
     replace(text, colors = new Uint8Array()) {
+      const top = editable ? 0 : view.scrollDOM.scrollTop;
       view.dispatch({
         changes: {from: 0, to: view.state.doc.length, insert: text},
+        annotations: isolateHistory.of("full"),
         selection: {anchor: 0}, effects: paint.of(colors), scrollIntoView: false,
       });
-      view.scrollDOM.scrollTop = view.scrollDOM.scrollLeft = 0;
+      view.scrollDOM.scrollTop = top;
     },
     select() {
       view.dispatch({selection: {anchor: 0, head: view.state.doc.length}});

@@ -1,4 +1,4 @@
-package fabric_pkg;
+package types_pkg;
 typedef struct packed {
  // > Request
    // > Address

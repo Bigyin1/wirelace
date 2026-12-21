@@ -62,20 +62,20 @@ exclude = ["vendor", "rtl/generated/**"]
 ```
 
 ```systemverilog
-module bridge (
+module example (
   // > Clocks
     input logic clk_i ,
-  // > AXI
-    // > AW
-      input  logic awvalid_i ,
-      output logic awready_o
+  // > Values
+    // > Control
+      input  logic valid_i ,
+      output logic ready_o
 );
 endmodule
 ```
 
 Use `// > Heading` to group related declarations. To recognize groups under
-ordinary comments by indentation, place `(* wirelace_regions *)` before the
-first module. Use `(* wirelace_skip *)` to preserve hand-formatted items.
+ordinary comments by indentation, place `// wirelace: regions` on its own line before the
+first module. Put `// wirelace: skip` directly above an item to preserve its layout.
 
 Run `wirelace --init --full` for a commented configuration with all options.
 The short `wirelace --init` template keeps the same defaults. Both commands
@@ -102,7 +102,7 @@ Keep general settings in `[fmt]`. Move any old flat style keys to the
 WireLace. The CLI reports a suggested replacement for each obsolete key.
 Use the same sections below `[[fmt.overrides]]` for path-specific settings.
 
-Run `wirelace --show-config rtl/bridge.sv` to print the effective TOML
+Run `wirelace --show-config rtl/top.sv` to print the effective TOML
 for a path, including its profile and matching overrides. The file need
 not exist. The `wirelace` profile keeps manual breaks in concatenations.
 Set `concat-layout = "compact"` in `[fmt.lists]` to join short rows.
@@ -125,7 +125,7 @@ The site follows `main`. Check `wirelace --style` for the options in your
 installed version.
 
 The playground runs a single-file build of the formatter in a Web Worker.
-It reads the CLI presets and formats the source locally. With Rust, Node 22 or later and
+It formats edits locally as you type. With Rust, Node 22 or later and
 [uv](https://docs.astral.sh/uv/) installed, build the Zensical site with
 
 ```sh

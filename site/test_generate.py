@@ -22,15 +22,23 @@ def test_settings_come_from_presets(catalog: dict) -> None:
 
 
 def test_reject_broken_references(catalog: dict) -> None:
-    catalog["designs"]["fifo"]["related"].append("missing")
+    catalog["topics"]["instances"]["rules"]["instance"]["related"].append("missing")
     with pytest.raises(ValueError, match="missing"):
         generate.collect(catalog)
 
 
 def test_reject_duplicate_ids(catalog: dict) -> None:
-    catalog["designs"]["indices"] = {}
+    catalog["topics"]["source"]["rules"]["indices"] = {}
     with pytest.raises(ValueError, match="Duplicate sample"):
         generate.collect(catalog)
+
+
+def test_playground_offers_a_short_list(catalog: dict) -> None:
+    examples = generate.collect(catalog)
+    featured = [item for item in examples.values() if item.search_entry()["featured"]]
+    max_choices = 6
+    assert 1 <= len(featured) <= max_choices
+    assert len(featured) < len(examples)
 
 
 def test_catalog_is_complete(catalog: dict) -> None:

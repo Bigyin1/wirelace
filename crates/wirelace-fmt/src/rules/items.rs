@@ -344,7 +344,9 @@ impl Writer<'_> {
             };
             // An item written as it was read has no cells to line up.
             let of = match element {
-                NodeOrToken::Node(item) if skipped(item) => None,
+                NodeOrToken::Node(item) if skipped(item) || self.comments.skip_comment(item) => {
+                    None
+                }
                 NodeOrToken::Node(item)
                     if item.kind() == IMMEDIATE_ASSERTION
                         && self.options.align_operators
@@ -412,7 +414,7 @@ impl Writer<'_> {
         item: &SyntaxNode,
         layout: impl FnOnce(&mut Self, &SyntaxNode) -> Doc,
     ) -> Doc {
-        if skipped(item) {
+        if skipped(item) || self.comments.skip_comment(item) {
             self.as_written(item).unwrap_or_else(Doc::nil)
         } else {
             layout(self, item)
@@ -659,9 +661,7 @@ fn ends_line(token: &SyntaxToken) -> bool {
         .is_some_and(|space| space.kind() == WHITESPACE && space.text().contains('\n'))
 }
 
-/// Whether `item` carries `(* wirelace_skip *)`. An attribute, rather than a
-/// comment, is part of the item, so it cannot come loose from it when lines
-/// move.
+/// Whether the item carries the original skip attribute.
 pub(crate) fn skipped(item: &SyntaxNode) -> bool {
     has_attribute(item, "wirelace_skip")
 }

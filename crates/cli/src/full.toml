@@ -7,7 +7,7 @@ max-pad = 12
 exclude = []
 
 [fmt.regions]
-# Infer ordinary headings under a file attribute, always, or never.
+# Infer ordinary headings with a file marker, always, or never.
 infer = "attribute"
 alignment = "siblings" # siblings | local
 

@@ -37,9 +37,8 @@ directory walk there.
 
 **Declarations and instances**
 
-- [Comment regions](examples/interfaces.md#axi-and-apb-ports) group related ports and
-  signals. A heading for the AXI bus can contain a heading for each channel,
-  so an editor with indentation folding can collapse either one.
+- [Nested port groups](examples/interfaces.md#nested-port-groups) let you fold
+  a single group or its entire parent section in an indentation-aware editor.
 - [Signal declarations](examples/declarations.md#multidimensional-signals) line up on
   their names even when a group mixes scalars and multidimensional arrays.
 - [Named connections](examples/instances.md#named-connections) align on the parentheses.
@@ -66,7 +65,7 @@ definitions or the modules it instantiates.
 
 Before writing, WireLace checks that formatting preserves the preprocessor
 tokens. If the check fails, it leaves that file alone. Use
-`(* wirelace_skip *)` to keep a [hand-aligned table](examples/source.md#hand-aligned-tables)
+`// wirelace: skip` to keep a [hand-aligned table](examples/source.md#hand-aligned-tables)
 as you wrote it.
 
 The [formatting rules](style.md) follow the main branch. Run `wirelace --style`

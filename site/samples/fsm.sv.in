@@ -1,4 +1,4 @@
-module controller;
+module example;
 always_comb begin
 state_d=state_q;fire_o=1'b0;
 unique case(state_q)

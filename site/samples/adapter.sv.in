@@ -1,30 +1,11 @@
-module packet_adapter;
-initial begin
-assert (AxiDataWidth == 8*StrbWidth) else $fatal(1, "Invalid strobe count");
-assert (OutWidth == AxiDataWidth) else $fatal(1, "Width mismatch");
-assert (IdWidth == ReqIdWidth) else $fatal(1, "ID mismatch");
-end
+module example;
+assign upper[0]=data[7 -: 8];
+assign upper[1]=data[15 -: 8];
 
-// The high byte starts at the most significant bit.
-assign upper_o[0] = rgb_i[7 -: 8];
-assign upper_o[1] = rgb_i[15 -: 8];
+assign result[0 +: 8]=data[16 +: 8];
+assign result[8 +: 8]=data[8 +: 8];
+assign result[16 +: 8]=data[0 +: 8];
 
-// Route enabled events to the interrupt controller.
-assign irq_rx = |(rx_pending & rx_mask);
-assign irq_tx = |(tx_done & tx_mask);
-assign irq_dma = |(dma_errors & dma_mask);
-
-// Reverse the order of three byte lanes.
-assign pixel_o[0 +: 8] = rgb_i[16 +: 8];
-assign pixel_o[8 +: 8] = rgb_i[8 +: 8];
-assign pixel_o[16 +: 8] = rgb_i[0 +: 8];
-
-stream_fifo u_fifo(
-.clk_i(clk_i),
-.rst_ni(rst_ni),
-.push_i(in_valid && in_ready),
-.pop_i(out_valid && out_ready),
-.data_i(pixel_o),
-.data_o(pixel_q)
-);
+assign any_a=|(pending & mask_a);
+assign any_b=|(enabled_bits & mask_b);
 endmodule

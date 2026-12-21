@@ -1,4 +1,4 @@
-module fifo_regs #(parameter int Base = 0);
+module example #(parameter int Base = 0);
 localparam int CtrlOffset=Base+4;
 localparam int StatusOffset=CtrlOffset+4;
 localparam int DataOffset=StatusOffset+4;

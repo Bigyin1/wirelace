@@ -1,5 +1,5 @@
 module counters;
-  // Queue pointers
+  // Indices
     logic [3:0] head_q;
     logic [3:0] tail_q;
     always_ff @(posedge clk_i) begin
