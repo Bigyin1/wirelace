@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/Bigyin1/wirelace/compare/v0.3.0...v0.4.0) - 2026-12-21
+
+### ⚠️ Breaking changes
+
+- Files with indented comment groups may need one formatting pass before `wirelace --check` succeeds. Preview affected files with `wirelace --diff rtl/`. Existing configuration files and WireLace attributes remain supported.
+
+### ✨ Added
+
+- Put `// wirelace: regions` on its own line before the first design unit to recognize existing indentation under ordinary comments throughout the file.
+- Put `// wirelace: skip` directly above a declaration or statement to preserve its internal layout.
+- Group a complete conditional under a heading. WireLace indents the directives one level and the code in each branch one more level.
+
+### 🐛 Fixed
+
+- Preserve nested groups that start with a module instance or a `generate` block, including implicit generate loops, conditions and cases.
+- Keep inner headings and conditional directives from ending the enclosing group. Preserve the layout on subsequent formatting passes.
+
+### 📚 Documentation
+
+The [live editor](https://bigyin1.github.io/wirelace/playground/) formats as you type. It wraps long lines on screen without changing copied text. Choose from six examples or open any of the 32 examples in the [formatting guide](https://bigyin1.github.io/wirelace/gallery/).
+
+Install with `python -m pip install --upgrade wirelace==0.4.0` or download a native archive below and verify it against `SHA256SUMS`.
+
 ## [0.3.0](https://github.com/Bigyin1/wirelace/compare/v0.2.0...v0.3.0) - 2026-12-16
 
 ### ⚠️ Breaking changes
