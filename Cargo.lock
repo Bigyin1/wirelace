@@ -322,9 +322,9 @@ checksum = "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2"
 
 [[package]]
 name = "rustc-hash"
-version = "2.1.4"
+version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca420ddf5554e546a707e0ecb8bd311d505ee00b40982a7064b8bdc48aa59336"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "same-file"
@@ -382,9 +382,9 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "similar"
-version = "3.2.1"
+version = "3.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2f8bec09ae8fae0f4f265a4559a9334be3929d8504e9b536df0a41302bd1733"
+checksum = "2bfe70f49889649adf3570fc2c89c7c8a858f05539d5b5befe3707c66483f24e"
 dependencies = [
  "bstr",
 ]
@@ -459,15 +459,15 @@ checksum = "d245f478577f809a851594d02313b640fb437e0bb33866753cff937863096954"
 
 [[package]]
 name = "usage-argv"
-version = "7.6.0"
+version = "7.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "326e499eaf97fc7e509e4a3219fec88966bf60444b30e826d6dd6c2eddc78e98"
+checksum = "058acb40b82c5e3089bcea7c86a2eb5a77f09a4aa26368be98bdfba519c846bd"
 
 [[package]]
 name = "usage-derive"
-version = "7.6.0"
+version = "7.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6362e5edef953f51a3db40215d57866429f607f79e85a3b769d2ab063c0f77d"
+checksum = "0263e5072a9395b6a446f2e46bc057524c454f04adff1a26681da2b6e283356f"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -476,9 +476,9 @@ dependencies = [
 
 [[package]]
 name = "usage-rs"
-version = "7.6.0"
+version = "7.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1de2663e6c91f52a6f6370eb42a3c949aa18734d39b987136536a11e891bab3d"
+checksum = "c57cb8bad8c029baac9726fbd6a7704ae8dfd44a95769246189dc176203fcfe6"
 dependencies = [
  "usage-argv",
  "usage-derive",
@@ -487,9 +487,9 @@ dependencies = [
 
 [[package]]
 name = "usage-test"
-version = "7.6.0"
+version = "7.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed36d6941d3c9798453878257225cee8ed348cb84ee0b1509db91b646e69bd68"
+checksum = "1d7737c8dceadac145f180846876823b4739144421ca0e7da698b4c0599bf396"
 dependencies = [
  "usage-argv",
 ]
@@ -557,7 +557,7 @@ name = "wirelace-fmt"
 version = "0.4.0"
 dependencies = [
  "rowan",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "serde",
  "wirelace-parse",
  "wirelace-preproc",
@@ -571,7 +571,7 @@ name = "wirelace-parse"
 version = "0.4.0"
 dependencies = [
  "rowan",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "ungrammar",
  "wirelace-preproc",
  "wirelace-syntax",
@@ -584,7 +584,7 @@ name = "wirelace-preproc"
 version = "0.4.0"
 dependencies = [
  "expect-test",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "wirelace-syntax",
  "wirelace-testing",
  "wirelace-text",
@@ -600,7 +600,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "rowan",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "syn",
  "ungrammar",
  "wirelace-testing",
